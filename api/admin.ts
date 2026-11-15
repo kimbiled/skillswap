@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { iso } from './_lib/db.js'
-import { HttpError, hashPassword, json, logEvent, readJson, requireAdmin, route } from './_lib/http.js'
+import { HttpError, adminLogins, hashPassword, json, logEvent, readJson, requireAdmin, route } from './_lib/http.js'
 import { ACTIVE, LESSON_PRICE, WELCOME_BONUS } from '../shared/rules.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -52,7 +52,7 @@ export const GET = route(async (req, q) => {
   )
 
   const users = await q(
-    `SELECT u.id, u.login, u.first_name, u.last_name, u.age, u.university, u.telegram, u.whatsapp, u.created_at, u.locked_until,
+    `SELECT u.id, u.login, u.first_name, u.last_name, u.age, u.city, u.university, u.telegram, u.whatsapp, u.created_at, u.locked_until,
             count(e.id) FILTER (WHERE e.status = 'done' AND e.teacher_id = u.id) AS taught,
             count(e.id) FILTER (WHERE e.status = 'done' AND e.learner_id = u.id) AS learned,
             count(e.id) FILTER (WHERE e.learner_id = u.id AND e.status = ANY($1)) AS reserved
@@ -63,6 +63,7 @@ export const GET = route(async (req, q) => {
     [ACTIVE],
   )
 
+  const admins = adminLogins()
   return json({
     stats: Object.fromEntries(Object.entries(stats).map(([k, v]) => [k, Number(v)])),
     queue: queue.map((r) => ({
@@ -91,8 +92,10 @@ export const GET = route(async (req, q) => {
       return {
         id: u.id,
         login: u.login,
+        admin: admins.includes(u.login),
         name: `${u.first_name} ${u.last_name}`,
         age: u.age,
+        city: u.city,
         university: u.university,
         telegram: u.telegram,
         whatsapp: u.whatsapp,
@@ -107,7 +110,7 @@ export const GET = route(async (req, q) => {
   })
 })
 
-type Body = { action?: unknown; id?: unknown; decision?: unknown; note?: unknown }
+type Body = { action?: unknown; id?: unknown; ids?: unknown; decision?: unknown; note?: unknown }
 
 export const POST = route(async (req, q) => {
   const adminId = await requireAdmin(q, req)
@@ -119,6 +122,23 @@ export const POST = route(async (req, q) => {
     const removed = await q(`DELETE FROM users WHERE login LIKE 'demo\\_%' RETURNING id`)
     await logEvent(q, { type: 'admin_purge_demo', actorId: adminId, details: { removed: removed.length } })
     return json({ ok: true, removed: removed.length })
+  }
+
+  /**
+   * Deletes accounts together with their ad, exchanges and reviews. Can't be undone.
+   * Admin accounts (ADMIN_LOGINS) are never deleted, so the admin can't lock themselves out.
+   */
+  if (b.action === 'delete_users') {
+    if (!Array.isArray(b.ids) || b.ids.length < 1 || b.ids.length > 1000 || !b.ids.every((id) => typeof id === 'string' && UUID_RE.test(id))) {
+      throw new HttpError(400, 'Некорректный список пользователей')
+    }
+    const removed = await q(
+      `DELETE FROM users WHERE id = ANY($1::uuid[]) AND NOT (login = ANY($2::text[])) RETURNING login`,
+      [b.ids, adminLogins()],
+    )
+    // The accounts are gone, so the log keeps their logins rather than ids.
+    await logEvent(q, { type: 'admin_delete_users', actorId: adminId, details: { logins: removed.map((r) => r.login), note } })
+    return json({ ok: true, removed: removed.length, skipped: b.ids.length - removed.length })
   }
 
   if (typeof b.id !== 'string' || !UUID_RE.test(b.id)) throw new HttpError(400, 'Некорректный запрос')

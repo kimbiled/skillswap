@@ -99,6 +99,7 @@ export default function ProfilePage() {
         firstName: me.firstName,
         lastName: me.lastName,
         age: me.age,
+        city: me.city,
         university: me.university,
         telegram: me.telegram ? `@${me.telegram}` : '',
         whatsapp: me.whatsapp ? formatPhone(me.whatsapp) : '',

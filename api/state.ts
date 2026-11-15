@@ -9,7 +9,7 @@ export const GET = route(async (req, q) => {
   const me = await sessionUserId(q, req)
 
   const users = await q(
-    `SELECT id, login, first_name, last_name, age, university, telegram, whatsapp, teach, learn, about, ad_hidden, created_at
+    `SELECT id, login, first_name, last_name, age, city, university, telegram, whatsapp, teach, learn, about, ad_hidden, created_at
      FROM users ORDER BY created_at DESC LIMIT 1000`,
   )
   const exchanges = me
@@ -37,6 +37,7 @@ export const GET = route(async (req, q) => {
         firstName: u.first_name,
         lastName: isMe ? u.last_name : u.last_name.charAt(0),
         age: u.age,
+        city: u.city,
         university: u.university,
         teach: u.teach,
         learn: u.learn,

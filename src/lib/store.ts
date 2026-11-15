@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import { ACTIVE, LESSON_PRICE, WELCOME_BONUS, type ExchangeStatus } from '../../shared/rules'
+import { ACTIVE, CITIES, OTHER_CITY, LESSON_PRICE, WELCOME_BONUS, type City, type ExchangeStatus } from '../../shared/rules'
 
-export { ACTIVE, LESSON_PRICE, WELCOME_BONUS }
-export type { ExchangeStatus }
+export { ACTIVE, CITIES, OTHER_CITY, LESSON_PRICE, WELCOME_BONUS }
+export type { City, ExchangeStatus }
 
 /*
  * Client-side mirror of the server state (/api/state). Actions call the API and then
@@ -15,6 +15,7 @@ export type User = {
   firstName: string
   lastName: string // initial only for other people
   age: number
+  city: City
   university: string
   teach: string[]
   learn: string[]
@@ -143,7 +144,7 @@ export const matchedSkill = (teacher: User, learner: User | null) =>
 
 /**
  * Ads that teach what the user wants. Mutual matches (they also want what the user
- * teaches) come first, then higher-rated and better-reviewed people.
+ * teaches) come first, then people from the user's city, then higher-rated and better-reviewed people.
  */
 export function recommendationsFor(d: DB, me: User, limit = 3) {
   const wanted = new Set(me.learn.map(norm))
@@ -152,8 +153,9 @@ export function recommendationsFor(d: DB, me: User, limit = 3) {
     .filter((u) => u.id !== me.id && !u.hidden && !exchangeWith(d, me.id, u.id) && u.teach.some((t) => wanted.has(norm(t))))
     .map((u) => {
       const mutual = u.learn.some((l) => offered.has(norm(l)))
-      const score = (mutual ? 100 : 0) + ratingOf(d, u.id) * 10 + reviewsFor(d, u.id).length
-      return { user: u, mutual, score }
+      const sameCity = u.city === me.city
+      const score = (mutual ? 100 : 0) + (sameCity ? 60 : 0) + ratingOf(d, u.id) * 10 + reviewsFor(d, u.id).length
+      return { user: u, mutual, sameCity, score }
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, limit)
@@ -178,6 +180,7 @@ export type RegisterInput = {
   firstName: string
   lastName: string
   age: number
+  city: City
   university: string
   telegram: string
   whatsapp: string

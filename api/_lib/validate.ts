@@ -1,5 +1,5 @@
 import { HttpError } from './http.js'
-import { TELEGRAM_RE, isPhone, normalizePhone } from '../../shared/rules.js'
+import { TELEGRAM_RE, isCity, isPhone, normalizePhone, type City } from '../../shared/rules.js'
 
 /** Required, trimmed string no longer than `max`. */
 export const text = (v: unknown, field: string, max = 60) => {
@@ -18,6 +18,7 @@ export type Profile = {
   firstName: string
   lastName: string
   age: number
+  city: City
   university: string
   telegram: string // lowercase, without "@"
   whatsapp: string // digits, 7xxxxxxxxxx
@@ -37,10 +38,13 @@ export function parseProfile(b: Record<string, unknown>): Profile {
   const whatsapp = text(b.whatsapp, 'WhatsApp', 20)
   if (!isPhone(whatsapp)) throw new HttpError(400, 'Номер WhatsApp — например, +7 701 123 45 67.')
 
+  if (!isCity(b.city)) throw new HttpError(400, 'Выберите город из списка.')
+
   return {
     firstName: text(b.firstName, 'Имя'),
     lastName: text(b.lastName, 'Фамилия'),
     age,
+    city: b.city,
     university: text(b.university, 'Вуз или школа', 120),
     telegram: telegram.replace(/^@/, '').toLowerCase(),
     whatsapp: normalizePhone(whatsapp),

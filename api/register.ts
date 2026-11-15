@@ -14,11 +14,11 @@ export const POST = route(async (req, q) => {
   const p = parseProfile(b)
 
   const rows = await q(
-    `INSERT INTO users (login, password_hash, first_name, last_name, age, university, telegram, whatsapp, teach, learn, about)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    `INSERT INTO users (login, password_hash, first_name, last_name, age, university, telegram, whatsapp, teach, learn, about, city)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
      ON CONFLICT DO NOTHING
      RETURNING id`,
-    [login, await hashPassword(b.password), p.firstName, p.lastName, p.age, p.university, p.telegram, p.whatsapp, p.teach, p.learn, p.about],
+    [login, await hashPassword(b.password), p.firstName, p.lastName, p.age, p.university, p.telegram, p.whatsapp, p.teach, p.learn, p.about, p.city],
   )
   if (!rows[0]) {
     const [taken] = await q(`SELECT login = $1 AS login_taken FROM users WHERE login = $1 OR telegram = $2 LIMIT 1`, [login, p.telegram])

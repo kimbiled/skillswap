@@ -6,6 +6,7 @@ const COLUMNS: Record<keyof Profile, string> = {
   firstName: 'first_name',
   lastName: 'last_name',
   age: 'age',
+  city: 'city',
   university: 'university',
   telegram: 'telegram',
   whatsapp: 'whatsapp',
@@ -24,10 +25,10 @@ export const POST = route(async (req, q) => {
     const [before] = await q(`SELECT ${Object.values(COLUMNS).join(', ')} FROM users WHERE id = $1`, [me])
     const rows = await q(
       `UPDATE users SET first_name = $2, last_name = $3, age = $4, university = $5, telegram = $6, whatsapp = $7,
-                        teach = $8, learn = $9, about = $10
+                        teach = $8, learn = $9, about = $10, city = $11
        WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM users WHERE telegram = $6 AND id <> $1)
        RETURNING id`,
-      [me, p.firstName, p.lastName, p.age, p.university, p.telegram, p.whatsapp, p.teach, p.learn, p.about],
+      [me, p.firstName, p.lastName, p.age, p.university, p.telegram, p.whatsapp, p.teach, p.learn, p.about, p.city],
     )
     if (!rows[0]) throw new HttpError(409, 'Этот Telegram уже указан у другого участника.')
 

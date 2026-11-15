@@ -28,3 +28,17 @@ export function normalizePhone(raw: string) {
   return digits.length === 11 && digits.startsWith('8') ? `7${digits.slice(1)}` : digits
 }
 export const isPhone = (raw: string) => /^\d{10,15}$/.test(normalizePhone(raw))
+
+/**
+ * Cities a participant can pick at registration; the board filters by them.
+ * Republic-level cities first, then regional centres A–Я, "Другой город" last.
+ */
+export const CITIES = [
+  'Астана', 'Алматы', 'Шымкент',
+  'Актау', 'Актобе', 'Атырау', 'Жезказган', 'Караганда', 'Кокшетау', 'Конаев', 'Костанай', 'Кызылорда',
+  'Павлодар', 'Петропавловск', 'Семей', 'Талдыкорган', 'Тараз', 'Туркестан', 'Уральск', 'Усть-Каменогорск',
+  'Другой город',
+] as const
+export const OTHER_CITY = 'Другой город' satisfies (typeof CITIES)[number]
+export type City = (typeof CITIES)[number]
+export const isCity = (v: unknown): v is City => typeof v === 'string' && (CITIES as readonly string[]).includes(v)

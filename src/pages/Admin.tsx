@@ -33,8 +33,10 @@ type LogEvent = {
 type AdminUser = {
   id: string
   login: string
+  admin: boolean
   name: string
   age: number
+  city: string
   university: string
   telegram: string
   whatsapp: string
@@ -70,6 +72,7 @@ const EVENT_LABEL: Record<string, { label: string; color?: string }> = {
   admin_resolve: { label: 'Решение админа', color: 'purple' },
   admin_reset_password: { label: 'Сброс пароля', color: 'purple' },
   admin_purge_demo: { label: 'Удалены демо-данные', color: 'purple' },
+  admin_delete_users: { label: 'Удалены аккаунты', color: 'purple' },
   profile_update: { label: 'Изменил профиль', color: 'blue' },
   password_change: { label: 'Сменил пароль', color: 'blue' },
   ad_hide: { label: 'Удалил объявление', color: 'orange' },
@@ -77,7 +80,7 @@ const EVENT_LABEL: Record<string, { label: string; color?: string }> = {
 }
 
 const FIELD_LABEL: Record<string, string> = {
-  firstName: 'имя', lastName: 'фамилия', age: 'возраст', university: 'вуз', telegram: 'Telegram',
+  firstName: 'имя', lastName: 'фамилия', age: 'возраст', city: 'город', university: 'вуз', telegram: 'Telegram',
   whatsapp: 'WhatsApp', teach: '«Научу»', learn: '«Хочу научиться»', about: 'о себе',
 }
 
@@ -249,7 +252,7 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
   const [query, setQuery] = useState('')
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return q ? users.filter((u) => [u.name, u.login, u.telegram, u.whatsapp, u.university].some((s) => s.toLowerCase().includes(q))) : users
+    return q ? users.filter((u) => [u.name, u.login, u.telegram, u.whatsapp, u.city, u.university].some((s) => s.toLowerCase().includes(q))) : users
   }, [users, query])
 
   const reset = (u: AdminUser) =>
@@ -268,6 +271,14 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
       })
     })
 
+  const [selected, setSelected] = useState<string[]>([])
+  const removeSelected = () =>
+    run(async () => {
+      await api('/api/admin', { body: { action: 'delete_users', ids: selected } })
+      setSelected([])
+      onChange()
+    }, `Удалено: ${selected.length}`)
+
   const demoCount = users.filter((u) => u.login.startsWith('demo_')).length
   const purgeDemo = () =>
     run(async () => {
@@ -279,6 +290,18 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Input.Search allowClear placeholder="Имя, логин, Telegram, телефон…" value={query} onChange={(e) => setQuery(e.target.value)} className="max-w-sm" aria-label="Поиск пользователей" />
+        {selected.length > 0 && (
+          <Popconfirm
+            title={`Удалить выбранных (${selected.length})?`}
+            description="Удалятся аккаунты вместе с объявлениями, обменами и отзывами. Отменить нельзя."
+            okText="Удалить"
+            okButtonProps={{ danger: true }}
+            cancelText="Отмена"
+            onConfirm={removeSelected}
+          >
+            <Button danger type="primary">Удалить выбранных ({selected.length})</Button>
+          </Popconfirm>
+        )}
         {demoCount > 0 && (
           <Popconfirm
             title={`Удалить демо-аккаунты (${demoCount})?`}
@@ -296,6 +319,12 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
         rowKey="id"
         size="middle"
         dataSource={rows}
+        rowSelection={{
+          selectedRowKeys: selected,
+          onChange: (keys) => setSelected(keys as string[]),
+          // Admin accounts can't be deleted here (the server refuses too).
+          getCheckboxProps: (u) => ({ disabled: u.admin, 'aria-label': `Выбрать ${u.name}` }),
+        }}
         pagination={{ pageSize: 30, showSizeChanger: false }}
         scroll={{ x: 1100 }}
         columns={[
@@ -303,8 +332,8 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
             title: 'Пользователь',
             render: (_, u) => (
               <span className="flex flex-col">
-                <span className="font-semibold">{u.name}{u.locked && <Tag color="red" className="ml-2">вход заблокирован</Tag>}</span>
-                <span className="text-sm text-ink-3">{u.login}, {u.age} лет, {u.university}</span>
+                <span className="font-semibold">{u.name}{u.admin && <Tag color="purple" className="ml-2">админ</Tag>}{u.locked && <Tag color="red" className="ml-2">вход заблокирован</Tag>}</span>
+                <span className="text-sm text-ink-3">{u.login}, {u.age} лет, {u.city}, {u.university}</span>
               </span>
             ),
           },

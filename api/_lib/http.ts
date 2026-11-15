@@ -113,7 +113,7 @@ export async function requireUser(q: Query, req: Request) {
 /* ---------- admin ---------- */
 
 // Admins are regular accounts listed in the ADMIN_LOGINS env var (comma-separated logins).
-const adminLogins = () =>
+export const adminLogins = () =>
   (process.env.ADMIN_LOGINS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
 
 export async function isAdmin(q: Query, userId: string | null) {

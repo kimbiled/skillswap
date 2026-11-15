@@ -4,7 +4,7 @@ import dayjs from 'dayjs'
 import { Pin, vars } from './Paper'
 import {
   LESSON_PRICE, availableOf, markContacted, markFailed, matchedSkill, openContact, photoUrl, ratingOf, reviewsFor,
-  useDB, userById, type Exchange, type User,
+  OTHER_CITY, useDB, userById, type Exchange, type User,
 } from '../lib/store'
 
 export function years(n: number) {
@@ -145,7 +145,7 @@ export default function AdCard({ owner, me, exchange, tilt = 0, note, onNeedAuth
       <p className="text-lg leading-snug font-semibold">{owner.learn.join(', ')}</p>
       {owner.about && <p className="mt-3 text-ink-2">{owner.about}</p>}
       <p className="mt-3 text-sm text-ink-3">
-        {shortName(owner)}, {years(owner.age)}, {owner.university}
+        {[shortName(owner), years(owner.age), owner.city !== OTHER_CITY && owner.city, owner.university].filter(Boolean).join(', ')}
       </p>
       <RatingLine user={owner} onClick={() => setReviewsOpen(true)} />
 

@@ -1,16 +1,17 @@
 import { Checkbox, Form, Input, InputNumber, Select, type FormInstance } from 'antd'
 import { skillOptions } from '../data'
-import { TELEGRAM_RE, isPhone } from '../../shared/rules'
+import { CITIES, TELEGRAM_RE, isPhone } from '../../shared/rules'
 
 export const fieldClass = 'border-dashed px-0 text-lg font-medium focus:border-solid'
 const options = skillOptions.map((s) => ({ value: s, label: s }))
+const cityOptions = CITIES.map((c) => ({ value: c, label: c }))
 
 export const mustBeChecked = (msg: string) => ({
   validator: (_: unknown, v: unknown) => (v ? Promise.resolve() : Promise.reject(new Error(msg))),
 })
 
 /**
- * The ad fields shared by registration and "Мой профиль": name, age, school, contacts,
+ * The ad fields shared by registration and "Мой профиль": name, age, city, school, contacts,
  * skills and a short note. Validation mirrors the server's (api/_lib/validate.ts).
  */
 export default function ProfileFields<T>({ form, first = false }: { form: FormInstance<T>; first?: boolean }) {
@@ -32,6 +33,18 @@ export default function ProfileFields<T>({ form, first = false }: { form: FormIn
         <Form.Item label="Возраст" name="age" rules={[{ required: true, message: 'Укажите возраст.' }, { type: 'number', min: 14, max: 35, message: 'От 14 до 35 лет.' }]}>
           <InputNumber variant="underlined" size="large" min={14} max={35} controls={false} className="w-full [&_input]:px-0 [&_input]:text-lg" />
         </Form.Item>
+        <Form.Item label="Город" name="city" extra="По городу вас найдут на доске." rules={[{ required: true, message: 'Выберите город.' }]}>
+          <Select
+            variant="underlined"
+            size="large"
+            showSearch
+            options={cityOptions}
+            placeholder="Выберите город"
+            className="[&_.ant-select-selection-item]:text-lg [&_.ant-select-selection-item]:font-medium"
+          />
+        </Form.Item>
+      </div>
+      <div className="grid gap-x-6">
         <Form.Item label="Вуз или школа" name="university" rules={[{ required: true, whitespace: true, message: 'Укажите вуз или школу.' }]}>
           <Input variant="underlined" size="large" autoComplete="organization" className={fieldClass} />
         </Form.Item>
