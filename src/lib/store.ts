@@ -21,7 +21,7 @@ export type User = {
   learn: string[]
   about?: string
   hidden?: boolean // the owner took the ad off the board
-  bonus?: number // extra Skill Coins granted by hand; only sent for yourself
+  granted?: number // coins given outside lessons (welcome bonus, admin changes); only sent for yourself
   telegram?: string // only for yourself and people you share an exchange with
   whatsapp?: string
   createdAt: string
@@ -131,7 +131,7 @@ export const balanceOf = (d: DB, userId: string) => {
   const done = d.exchanges.filter((e) => e.status === 'done')
   const taught = done.filter((e) => e.teacherId === userId).length
   const learned = done.filter((e) => e.learnerId === userId).length
-  return WELCOME_BONUS + (userById(d, userId)?.bonus ?? 0) + LESSON_PRICE * (taught - learned)
+  return (userById(d, userId)?.granted ?? 0) + LESSON_PRICE * (taught - learned)
 }
 export const reservedOf = (d: DB, userId: string) =>
   LESSON_PRICE * d.exchanges.filter((e) => e.learnerId === userId && ACTIVE.includes(e.status)).length

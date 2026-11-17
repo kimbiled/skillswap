@@ -2,11 +2,13 @@
 
 /** Launch pricing: every lesson costs the learner 10 SC and pays the teacher 10 SC. */
 export const LESSON_PRICE = 10
-/** Given at registration so a newcomer can take a first lesson before teaching one. */
-export const WELCOME_BONUS = 10
-/** Launch gift: the first EARLY_GIFT_USERS real accounts (not admins, not demo_…) get EARLY_GIFT SC on top. */
-export const EARLY_GIFT = 50
-export const EARLY_GIFT_USERS = 50
+/**
+ * Given at registration so a newcomer can take a few lessons before teaching one.
+ * Only new accounts get it; an admin can set anyone's balance by hand on the admin page.
+ */
+export const WELCOME_BONUS = 50
+/** Upper bound for a balance an admin sets by hand, to catch a typo with extra zeros. */
+export const MAX_BALANCE = 100_000
 
 /**
  * opened     — contacts revealed, waiting for "связались" / "не вышло"

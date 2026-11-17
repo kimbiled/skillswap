@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Alert, App, Button, Empty, Input, Popconfirm, Rate, Select, Spin, Table, Tabs, Tag, Typography } from 'antd'
-import { ReloadOutlined } from '@ant-design/icons'
+import { Alert, App, Button, Empty, Input, InputNumber, Popconfirm, Rate, Select, Space, Spin, Table, Tabs, Tag, Typography } from 'antd'
+import { EditOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { Navigate } from 'react-router'
 import { useAction } from '../components/AdCard'
 import { api, currentUser, refresh, useDB } from '../lib/store'
-import { EARLY_GIFT, EARLY_GIFT_USERS } from '../../shared/rules'
+import { MAX_BALANCE } from '../../shared/rules'
 
 type Person = { id: string; login: string; name?: string; telegram?: string; whatsapp?: string }
 
@@ -45,7 +45,6 @@ type AdminUser = {
   locked: boolean
   taught: number
   learned: number
-  bonus: number
   balance: number
   reserved: number
 }
@@ -75,6 +74,7 @@ const EVENT_LABEL: Record<string, { label: string; color?: string }> = {
   admin_reset_password: { label: 'Сброс пароля', color: 'purple' },
   admin_purge_demo: { label: 'Удалены демо-данные', color: 'purple' },
   admin_early_gift: { label: 'Подарок первым участникам', color: 'gold' },
+  admin_set_balance: { label: 'Изменён баланс', color: 'gold' },
   admin_delete_users: { label: 'Удалены аккаунты', color: 'purple' },
   profile_update: { label: 'Изменил профиль', color: 'blue' },
   password_change: { label: 'Сменил пароль', color: 'blue' },
@@ -108,6 +108,7 @@ function describe(e: LogEvent) {
   if (typeof d.attempt === 'number') parts.push(`попытка ${d.attempt}`)
   if (typeof d.note === 'string') parts.push(`«${d.note}»`)
   if (typeof d.removed === 'number') parts.push(`удалено аккаунтов: ${d.removed}`)
+  if (typeof d.balanceTo === 'number') parts.push(`баланс: ${d.balanceFrom} → ${d.balanceTo} SC`)
   if (Array.isArray(d.changed)) parts.push(`изменено: ${d.changed.map((f) => FIELD_LABEL[f as string] ?? f).join(', ')}`)
   if (typeof d.ip === 'string') parts.push(`IP ${d.ip}`)
   return parts.join(', ')
@@ -249,6 +250,49 @@ function EventsTable({ events }: { events: LogEvent[] }) {
   )
 }
 
+/** Balance with an inline editor: the admin types the new total, lessons keep counting on top of it. */
+function BalanceCell({ user: u, onChange }: { user: AdminUser; onChange: () => void }) {
+  const [run, busy] = useAction()
+  const [value, setValue] = useState<number | null>(null)
+  const editing = value !== null
+  const save = () =>
+    run(async () => {
+      await api('/api/admin', { body: { action: 'set_balance', id: u.id, balance: value } })
+      setValue(null)
+      onChange()
+    }, `Баланс ${u.name}: ${value} SC`)
+
+  if (editing) {
+    return (
+      <Space.Compact size="small">
+        <InputNumber
+          autoFocus
+          min={0}
+          max={MAX_BALANCE}
+          precision={0}
+          value={value}
+          onChange={(v) => setValue(v ?? 0)}
+          onPressEnter={save}
+          onKeyDown={(e) => e.key === 'Escape' && setValue(null)}
+          className="w-24"
+          aria-label={`Новый баланс для ${u.name}`}
+        />
+        <Button type="primary" loading={busy} disabled={value === u.balance} onClick={save} aria-label="Сохранить баланс">OK</Button>
+        <Button onClick={() => setValue(null)} aria-label="Отмена">✕</Button>
+      </Space.Compact>
+    )
+  }
+  return (
+    <span className="flex items-start gap-2">
+      <span className="tabular-nums">
+        {u.balance} SC
+        {u.reserved ? <span className="block text-xs text-ink-3">в резерве {u.reserved}</span> : null}
+      </span>
+      <Button size="small" type="text" icon={<EditOutlined />} onClick={() => setValue(u.balance)} aria-label={`Изменить баланс ${u.name}`} />
+    </span>
+  )
+}
+
 function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => void }) {
   const { modal } = App.useApp()
   const [run] = useAction()
@@ -289,18 +333,6 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
       onChange()
     }, 'Демо-данные удалены.')
 
-  // Same pick as the server: earliest real accounts, admins and demo_… skipped.
-  const giftQueue = users
-    .filter((u) => !u.admin && !u.login.startsWith('demo_'))
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-    .slice(0, EARLY_GIFT_USERS)
-  const giftPending = giftQueue.filter((u) => u.bonus < EARLY_GIFT).length
-  const grantGift = () =>
-    run(async () => {
-      await api('/api/admin', { body: { action: 'grant_early_gift' } })
-      onChange()
-    }, `Начислено по ${EARLY_GIFT} SC: ${giftPending}`)
-
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -315,17 +347,6 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
             onConfirm={removeSelected}
           >
             <Button danger type="primary">Удалить выбранных ({selected.length})</Button>
-          </Popconfirm>
-        )}
-        {giftPending > 0 && (
-          <Popconfirm
-            title={`Начислить по ${EARLY_GIFT} SC (${giftPending})?`}
-            description={`Первые ${EARLY_GIFT_USERS} зарегистрированных, кроме админов и demo_…. Повторно не начисляется.`}
-            okText="Начислить"
-            cancelText="Отмена"
-            onConfirm={grantGift}
-          >
-            <Button>Подарок первым {EARLY_GIFT_USERS}: +{EARLY_GIFT} SC ({giftPending})</Button>
           </Popconfirm>
         )}
         {demoCount > 0 && (
@@ -376,9 +397,9 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
           { title: 'Прошёл', dataIndex: 'learned', width: 90, sorter: (a, b) => a.learned - b.learned },
           {
             title: 'Баланс',
-            width: 120,
+            width: 190,
             sorter: (a, b) => a.balance - b.balance,
-            render: (_, u) => <span className="tabular-nums">{u.balance} SC{u.reserved ? <span className="block text-xs text-ink-3">в резерве {u.reserved}</span> : null}</span>,
+            render: (_, u) => <BalanceCell user={u} onChange={onChange} />,
           },
           { title: 'Регистрация', dataIndex: 'createdAt', width: 150, render: (v: string) => fmt(v), sorter: (a, b) => a.createdAt.localeCompare(b.createdAt), defaultSortOrder: 'descend' },
           {

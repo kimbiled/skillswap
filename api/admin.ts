@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { iso } from './_lib/db.js'
 import { HttpError, adminLogins, hashPassword, json, logEvent, readJson, requireAdmin, route } from './_lib/http.js'
-import { ACTIVE, EARLY_GIFT, EARLY_GIFT_USERS, LESSON_PRICE, WELCOME_BONUS } from '../shared/rules.js'
+import { ACTIVE, LESSON_PRICE, MAX_BALANCE } from '../shared/rules.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const person = (prefix: string, r: Record<string, any>) => ({
@@ -52,7 +52,7 @@ export const GET = route(async (req, q) => {
   )
 
   const users = await q(
-    `SELECT u.id, u.login, u.first_name, u.last_name, u.age, u.city, u.university, u.telegram, u.whatsapp, u.created_at, u.locked_until, u.bonus,
+    `SELECT u.id, u.login, u.first_name, u.last_name, u.age, u.city, u.university, u.telegram, u.whatsapp, u.created_at, u.locked_until, u.granted,
             count(e.id) FILTER (WHERE e.status = 'done' AND e.teacher_id = u.id) AS taught,
             count(e.id) FILTER (WHERE e.status = 'done' AND e.learner_id = u.id) AS learned,
             count(e.id) FILTER (WHERE e.learner_id = u.id AND e.status = ANY($1)) AS reserved
@@ -103,15 +103,14 @@ export const GET = route(async (req, q) => {
         locked: Boolean(u.locked_until && new Date(u.locked_until) > new Date()),
         taught,
         learned,
-        bonus: Number(u.bonus),
-        balance: WELCOME_BONUS + Number(u.bonus) + LESSON_PRICE * (taught - learned),
+        balance: Number(u.granted) + LESSON_PRICE * (taught - learned),
         reserved: LESSON_PRICE * Number(u.reserved),
       }
     }),
   })
 })
 
-type Body = { action?: unknown; id?: unknown; ids?: unknown; decision?: unknown; note?: unknown }
+type Body = { action?: unknown; id?: unknown; ids?: unknown; decision?: unknown; note?: unknown; balance?: unknown }
 
 export const POST = route(async (req, q) => {
   const adminId = await requireAdmin(q, req)
@@ -123,27 +122,6 @@ export const POST = route(async (req, q) => {
     const removed = await q(`DELETE FROM users WHERE login LIKE 'demo\\_%' RETURNING id`)
     await logEvent(q, { type: 'admin_purge_demo', actorId: adminId, details: { removed: removed.length } })
     return json({ ok: true, removed: removed.length })
-  }
-
-  /**
-   * Gives the launch gift to the earliest real accounts (admins and demo_… skipped).
-   * Sets the bonus rather than adding to it, so pressing the button again never pays twice;
-   * it only reaches people who registered since, while there are fewer than EARLY_GIFT_USERS.
-   */
-  if (b.action === 'grant_early_gift') {
-    const granted = await q(
-      `UPDATE users SET bonus = $1
-       WHERE bonus < $1 AND id IN (
-         SELECT id FROM users
-         WHERE login NOT LIKE 'demo\\_%' AND NOT (login = ANY($2::text[]))
-         ORDER BY created_at, id
-         LIMIT $3
-       )
-       RETURNING login`,
-      [EARLY_GIFT, adminLogins(), EARLY_GIFT_USERS],
-    )
-    await logEvent(q, { type: 'admin_early_gift', actorId: adminId, details: { amount: EARLY_GIFT, logins: granted.map((r) => r.login) } })
-    return json({ ok: true, granted: granted.length })
   }
 
   /**
@@ -193,6 +171,30 @@ export const POST = route(async (req, q) => {
       await q(`DELETE FROM sessions WHERE user_id = $1`, [user.id])
       await logEvent(q, { type: 'admin_reset_password', actorId: adminId, targetId: user.id, details: { note } })
       return json({ ok: true, login: user.login, password })
+    }
+    /**
+     * Sets a user's balance by hand. Lessons keep moving coins as usual afterwards:
+     * what's stored is the part of the balance that didn't come from lessons.
+     */
+    case 'set_balance': {
+      const balance = b.balance
+      if (typeof balance !== 'number' || !Number.isInteger(balance) || balance < 0 || balance > MAX_BALANCE) {
+        throw new HttpError(400, `Баланс: целое число от 0 до ${MAX_BALANCE}`)
+      }
+      const [user] = await q(
+        `WITH lessons AS (
+           SELECT count(*) FILTER (WHERE teacher_id = $2) - count(*) FILTER (WHERE learner_id = $2) AS net
+           FROM exchanges WHERE status = 'done' AND (teacher_id = $2 OR learner_id = $2)
+         ), before AS (SELECT granted FROM users WHERE id = $2)
+         UPDATE users SET granted = $1 - $3 * (SELECT net FROM lessons)
+         WHERE id = $2
+         RETURNING (SELECT granted FROM before) + $3 * (SELECT net FROM lessons) AS old_balance`,
+        [balance, b.id, LESSON_PRICE],
+      )
+      if (!user) throw new HttpError(404, 'Пользователь не найден')
+      const oldBalance = Number(user.old_balance)
+      await logEvent(q, { type: 'admin_set_balance', actorId: adminId, targetId: b.id, details: { balanceFrom: oldBalance, balanceTo: balance, note } })
+      return json({ ok: true, balance })
     }
     default:
       throw new HttpError(400, 'Неизвестное действие')

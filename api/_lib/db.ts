@@ -1,5 +1,6 @@
 // Files under api/_lib are shared helpers; Vercel doesn't turn underscore paths into endpoints.
 import { neon } from '@neondatabase/serverless'
+import { WELCOME_BONUS } from '../../shared/rules.js'
 
 export type Row = Record<string, any>
 export type Query = (text: string, params?: unknown[]) => Promise<Row[]>
@@ -73,8 +74,15 @@ const SCHEMA = [
   // City from registration; the board filters by it. Accounts made before this was asked are from Astana.
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT 'Астана'`,
   `CREATE INDEX IF NOT EXISTS users_city_idx ON users (city)`,
-  // Extra Skill Coins granted by hand (e.g. a launch gift), on top of the welcome bonus.
+  // Superseded by `granted` below; kept so its values can be carried over.
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus int NOT NULL DEFAULT 0`,
+  // Skill Coins given outside lessons: the welcome bonus plus whatever an admin set by hand.
+  // Balance = granted + LESSON_PRICE × (taught − learned). Accounts from before this column
+  // keep their balance: the old fixed welcome bonus was 10 SC, plus any `bonus` they got.
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS granted int`,
+  `UPDATE users SET granted = 10 + bonus WHERE granted IS NULL`,
+  `ALTER TABLE users ALTER COLUMN granted SET DEFAULT ${WELCOME_BONUS}`,
+  `ALTER TABLE users ALTER COLUMN granted SET NOT NULL`,
 ]
 
 let ready: Promise<Query> | undefined
