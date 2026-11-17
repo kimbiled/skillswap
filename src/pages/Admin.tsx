@@ -5,6 +5,7 @@ import dayjs from 'dayjs'
 import { Navigate } from 'react-router'
 import { useAction } from '../components/AdCard'
 import { api, currentUser, refresh, useDB } from '../lib/store'
+import { EARLY_GIFT, EARLY_GIFT_USERS } from '../../shared/rules'
 
 type Person = { id: string; login: string; name?: string; telegram?: string; whatsapp?: string }
 
@@ -44,6 +45,7 @@ type AdminUser = {
   locked: boolean
   taught: number
   learned: number
+  bonus: number
   balance: number
   reserved: number
 }
@@ -72,6 +74,7 @@ const EVENT_LABEL: Record<string, { label: string; color?: string }> = {
   admin_resolve: { label: 'Решение админа', color: 'purple' },
   admin_reset_password: { label: 'Сброс пароля', color: 'purple' },
   admin_purge_demo: { label: 'Удалены демо-данные', color: 'purple' },
+  admin_early_gift: { label: 'Подарок первым участникам', color: 'gold' },
   admin_delete_users: { label: 'Удалены аккаунты', color: 'purple' },
   profile_update: { label: 'Изменил профиль', color: 'blue' },
   password_change: { label: 'Сменил пароль', color: 'blue' },
@@ -286,6 +289,18 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
       onChange()
     }, 'Демо-данные удалены.')
 
+  // Same pick as the server: earliest real accounts, admins and demo_… skipped.
+  const giftQueue = users
+    .filter((u) => !u.admin && !u.login.startsWith('demo_'))
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+    .slice(0, EARLY_GIFT_USERS)
+  const giftPending = giftQueue.filter((u) => u.bonus < EARLY_GIFT).length
+  const grantGift = () =>
+    run(async () => {
+      await api('/api/admin', { body: { action: 'grant_early_gift' } })
+      onChange()
+    }, `Начислено по ${EARLY_GIFT} SC: ${giftPending}`)
+
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -300,6 +315,17 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
             onConfirm={removeSelected}
           >
             <Button danger type="primary">Удалить выбранных ({selected.length})</Button>
+          </Popconfirm>
+        )}
+        {giftPending > 0 && (
+          <Popconfirm
+            title={`Начислить по ${EARLY_GIFT} SC (${giftPending})?`}
+            description={`Первые ${EARLY_GIFT_USERS} зарегистрированных, кроме админов и demo_…. Повторно не начисляется.`}
+            okText="Начислить"
+            cancelText="Отмена"
+            onConfirm={grantGift}
+          >
+            <Button>Подарок первым {EARLY_GIFT_USERS}: +{EARLY_GIFT} SC ({giftPending})</Button>
           </Popconfirm>
         )}
         {demoCount > 0 && (

@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { iso } from './_lib/db.js'
 import { HttpError, adminLogins, hashPassword, json, logEvent, readJson, requireAdmin, route } from './_lib/http.js'
-import { ACTIVE, LESSON_PRICE, WELCOME_BONUS } from '../shared/rules.js'
+import { ACTIVE, EARLY_GIFT, EARLY_GIFT_USERS, LESSON_PRICE, WELCOME_BONUS } from '../shared/rules.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const person = (prefix: string, r: Record<string, any>) => ({
@@ -52,7 +52,7 @@ export const GET = route(async (req, q) => {
   )
 
   const users = await q(
-    `SELECT u.id, u.login, u.first_name, u.last_name, u.age, u.city, u.university, u.telegram, u.whatsapp, u.created_at, u.locked_until,
+    `SELECT u.id, u.login, u.first_name, u.last_name, u.age, u.city, u.university, u.telegram, u.whatsapp, u.created_at, u.locked_until, u.bonus,
             count(e.id) FILTER (WHERE e.status = 'done' AND e.teacher_id = u.id) AS taught,
             count(e.id) FILTER (WHERE e.status = 'done' AND e.learner_id = u.id) AS learned,
             count(e.id) FILTER (WHERE e.learner_id = u.id AND e.status = ANY($1)) AS reserved
@@ -103,7 +103,8 @@ export const GET = route(async (req, q) => {
         locked: Boolean(u.locked_until && new Date(u.locked_until) > new Date()),
         taught,
         learned,
-        balance: WELCOME_BONUS + LESSON_PRICE * (taught - learned),
+        bonus: Number(u.bonus),
+        balance: WELCOME_BONUS + Number(u.bonus) + LESSON_PRICE * (taught - learned),
         reserved: LESSON_PRICE * Number(u.reserved),
       }
     }),
@@ -122,6 +123,27 @@ export const POST = route(async (req, q) => {
     const removed = await q(`DELETE FROM users WHERE login LIKE 'demo\\_%' RETURNING id`)
     await logEvent(q, { type: 'admin_purge_demo', actorId: adminId, details: { removed: removed.length } })
     return json({ ok: true, removed: removed.length })
+  }
+
+  /**
+   * Gives the launch gift to the earliest real accounts (admins and demo_… skipped).
+   * Sets the bonus rather than adding to it, so pressing the button again never pays twice;
+   * it only reaches people who registered since, while there are fewer than EARLY_GIFT_USERS.
+   */
+  if (b.action === 'grant_early_gift') {
+    const granted = await q(
+      `UPDATE users SET bonus = $1
+       WHERE bonus < $1 AND id IN (
+         SELECT id FROM users
+         WHERE login NOT LIKE 'demo\\_%' AND NOT (login = ANY($2::text[]))
+         ORDER BY created_at, id
+         LIMIT $3
+       )
+       RETURNING login`,
+      [EARLY_GIFT, adminLogins(), EARLY_GIFT_USERS],
+    )
+    await logEvent(q, { type: 'admin_early_gift', actorId: adminId, details: { amount: EARLY_GIFT, logins: granted.map((r) => r.login) } })
+    return json({ ok: true, granted: granted.length })
   }
 
   /**

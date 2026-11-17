@@ -73,6 +73,8 @@ const SCHEMA = [
   // City from registration; the board filters by it. Accounts made before this was asked are from Astana.
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS city text NOT NULL DEFAULT 'Астана'`,
   `CREATE INDEX IF NOT EXISTS users_city_idx ON users (city)`,
+  // Extra Skill Coins granted by hand (e.g. a launch gift), on top of the welcome bonus.
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS bonus int NOT NULL DEFAULT 0`,
 ]
 
 let ready: Promise<Query> | undefined

@@ -429,6 +429,12 @@ export default function ExchangesPage() {
                         <span>Бонус за регистрацию</span>
                         <span className="rounded-md bg-gold px-2 py-0.5 text-[15px] font-bold tabular-nums">+{WELCOME_BONUS} SC</span>
                       </li>
+                      {me.bonus ? (
+                        <li className="ledger-row flex min-h-12 items-center justify-between gap-4">
+                          <span>Подарок первым участникам</span>
+                          <span className="rounded-md bg-gold px-2 py-0.5 text-[15px] font-bold tabular-nums">+{me.bonus} SC</span>
+                        </li>
+                      ) : null}
                       {history.filter((e) => e.status === 'done').map((e) => {
                         const asTeacher = e.teacherId === me.id
                         const other = userById(db, asTeacher ? e.learnerId : e.teacherId)

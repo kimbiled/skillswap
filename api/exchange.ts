@@ -21,16 +21,17 @@ const uuid = (v: unknown) => {
   return v
 }
 
-/** Same formula as the site: bonus + taught − learned − reserved for lessons in progress. */
+/** Same formula as the site: welcome bonus + granted bonus + taught − learned − reserved for lessons in progress. */
 async function available(q: Query, userId: string) {
   const [c] = await q(
     `SELECT count(*) FILTER (WHERE status = 'done' AND teacher_id = $1) AS taught,
             count(*) FILTER (WHERE status = 'done' AND learner_id = $1) AS learned,
-            count(*) FILTER (WHERE learner_id = $1 AND status = ANY($2)) AS reserved
+            count(*) FILTER (WHERE learner_id = $1 AND status = ANY($2)) AS reserved,
+            (SELECT bonus FROM users WHERE id = $1) AS bonus
      FROM exchanges WHERE learner_id = $1 OR teacher_id = $1`,
     [userId, ACTIVE],
   )
-  return WELCOME_BONUS + LESSON_PRICE * (Number(c.taught) - Number(c.learned) - Number(c.reserved))
+  return WELCOME_BONUS + Number(c.bonus ?? 0) + LESSON_PRICE * (Number(c.taught) - Number(c.learned) - Number(c.reserved))
 }
 
 /** Moves an exchange forward only from the expected status and only for the right side. */
