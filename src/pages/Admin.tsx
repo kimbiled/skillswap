@@ -5,7 +5,7 @@ import dayjs from 'dayjs'
 import { Navigate } from 'react-router'
 import { useAction } from '../components/AdCard'
 import { api, currentUser, refresh, useDB } from '../lib/store'
-import { MAX_BALANCE } from '../../shared/rules'
+import { MAX_BALANCE, premiumCoinsFor } from '../../shared/rules'
 
 type Person = { id: string; login: string; name?: string; telegram?: string; whatsapp?: string }
 
@@ -118,6 +118,7 @@ function describe(e: LogEvent) {
   if (Array.isArray(d.changed)) parts.push(`изменено: ${d.changed.map((f) => FIELD_LABEL[f as string] ?? f).join(', ')}`)
   if (typeof d.query === 'string') parts.push(`«${d.query}»`)
   if (typeof d.days === 'number') parts.push(d.days ? `+${d.days} дн. Premium` : 'Premium отключён')
+  if (typeof d.coins === 'number' && d.coins > 0) parts.push(`+${d.coins} SC`)
   if (typeof d.until === 'string') parts.push(`до ${fmt(d.until)}`)
   if (typeof d.cases === 'number') parts.push(`кейсов: ${d.cases}`)
   if (typeof d.ip === 'string') parts.push(`IP ${d.ip}`)
@@ -303,14 +304,17 @@ function BalanceCell({ user: u, onChange }: { user: AdminUser; onChange: () => v
   )
 }
 
-/** Premium after a WhatsApp payment: add 30 days (an active subscription is extended) or switch it off. */
+/**
+ * Premium after a WhatsApp payment: add 30 days (an active subscription is extended, 100 SC are credited)
+ * or switch it off.
+ */
 function PremiumCell({ user: u, onChange }: { user: AdminUser; onChange: () => void }) {
   const [run, busy] = useAction()
   const set = (days: number) =>
     run(async () => {
       await api('/api/admin', { body: { action: 'premium', id: u.id, days } })
       onChange()
-    }, days ? `${u.name}: Premium +${days} дн.` : `${u.name}: Premium отключён`)
+    }, days ? `${u.name}: Premium +${days} дн., +${premiumCoinsFor(days)} SC` : `${u.name}: Premium отключён`)
   return (
     <span className="flex flex-col items-start gap-1 text-sm">
       {u.premiumUntil ? <span>до {dayjs(u.premiumUntil).format('D MMM YYYY')}</span> : <span className="text-ink-3">нет</span>}

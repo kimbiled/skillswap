@@ -3,10 +3,15 @@ import dayjs from 'dayjs'
 import { Pin, vars } from './Paper'
 import { useAction } from './AdCard'
 import { premiumFeatures, waLink } from '../data'
-import { MENTOR_LEVELS, PORTFOLIO_LIMIT, PREMIUM_PRICE } from '../../shared/rules'
+import { MENTOR_LEVELS, PORTFOLIO_LIMIT, PREMIUM_MONTHLY_COINS, PREMIUM_PRICE } from '../../shared/rules'
 import { activateReward, hasPremium, levelOf, savePortfolio, unusedRewardDays, type PortfolioCase, type User } from '../lib/store'
 
 const price = `${PREMIUM_PRICE.toLocaleString('ru-RU')} ₸`
+
+/** Marks a Premium feature that's promised but not on the site yet. */
+export const SoonTag = () => (
+  <span className="shrink-0 rounded-md bg-wall px-2 py-0.5 text-xs font-bold text-ink-3">скоро</span>
+)
 const flyer = 'flyer w-full max-w-[560px] px-5 pt-12 pb-8 sm:px-8'
 
 /** "Путь наставника": current level, the next step and what it brings. Coins and level are separate. */
@@ -66,12 +71,12 @@ export function PremiumCard({ me }: { me: User }) {
       <p className="mt-2 text-ink-2">
         {active
           ? <>Активен до <span className="font-bold text-ink">{dayjs(me.premiumUntil).format('D MMMM YYYY')}</span>.</>
-          : `${price} в месяц. Весь обмен остаётся бесплатным: Premium добавляет удобства.`}
+          : `${price} в месяц. Весь обмен остаётся бесплатным, а Premium добавляет ${PREMIUM_MONTHLY_COINS} SC каждый месяц и инструменты для учёбы и карьеры.`}
       </p>
       <ul className="mt-4">
         {premiumFeatures.map((f) => (
           <li key={f.title} className="border-t border-rule py-3">
-            <p className="font-semibold">{f.title}</p>
+            <p className="flex items-baseline justify-between gap-3 font-semibold">{f.title}{f.soon && <SoonTag />}</p>
             <p className="text-ink-2">{f.text}</p>
           </li>
         ))}
@@ -87,7 +92,8 @@ export function PremiumCard({ me }: { me: User }) {
         {active ? 'Продлить через WhatsApp' : 'Оформить через WhatsApp'}
       </Button>
       <p className="mt-3 text-sm text-ink-3">
-        Пришлём счёт в WhatsApp. После оплаты включим Premium в течение дня, он появится здесь. Дни Premium также даются за
+        Пришлём счёт в WhatsApp. После оплаты включим Premium и начислим {PREMIUM_MONTHLY_COINS} SC в течение дня, он появится
+        здесь. Дни Premium также даются за
         уровни «Проводник» и «Шебер».
       </p>
     </div>

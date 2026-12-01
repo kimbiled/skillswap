@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { iso } from './_lib/db.js'
 import { HttpError, adminLogins, hashPassword, json, logEvent, readJson, requireAdmin, route } from './_lib/http.js'
-import { ACTIVE, LESSON_PRICE, MAX_BALANCE, PREMIUM_MAX_DAYS, isPremiumActive } from '../shared/rules.js'
+import { ACTIVE, LESSON_PRICE, MAX_BALANCE, PREMIUM_MAX_DAYS, isPremiumActive, premiumCoinsFor } from '../shared/rules.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const person = (prefix: string, r: Record<string, any>) => ({
@@ -206,16 +206,19 @@ export const POST = route(async (req, q) => {
       if (typeof days !== 'number' || !Number.isInteger(days) || days < 0 || days > PREMIUM_MAX_DAYS) {
         throw new HttpError(400, `Дней Premium: целое число от 0 до ${PREMIUM_MAX_DAYS}`)
       }
+      // Each paid month also credits PREMIUM_MONTHLY_COINS to the balance (stored in `granted`).
+      const coins = premiumCoinsFor(days)
       const [user] = await q(
         days === 0
           ? `UPDATE users SET premium_until = NULL WHERE id = $1 RETURNING premium_until`
-          : `UPDATE users SET premium_until = GREATEST(COALESCE(premium_until, now()), now()) + make_interval(days => $2)
+          : `UPDATE users SET premium_until = GREATEST(COALESCE(premium_until, now()), now()) + make_interval(days => $2),
+                              granted = granted + $3
              WHERE id = $1 RETURNING premium_until`,
-        days === 0 ? [b.id] : [b.id, days],
+        days === 0 ? [b.id] : [b.id, days, coins],
       )
       if (!user) throw new HttpError(404, 'Пользователь не найден')
-      await logEvent(q, { type: 'admin_premium', actorId: adminId, targetId: b.id, details: { days, until: iso(user.premium_until), note } })
-      return json({ ok: true, premiumUntil: iso(user.premium_until) })
+      await logEvent(q, { type: 'admin_premium', actorId: adminId, targetId: b.id, details: { days, coins, until: iso(user.premium_until), note } })
+      return json({ ok: true, premiumUntil: iso(user.premium_until), coins })
     }
     default:
       throw new HttpError(400, 'Неизвестное действие')

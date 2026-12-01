@@ -1,7 +1,8 @@
 import { Button, Collapse, Timeline } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import { Link, useNavigate } from 'react-router'
-import { LevelsTable } from '../components/Growth'
+import { LevelsTable, SoonTag } from '../components/Growth'
+import { PREMIUM_MONTHLY_COINS } from '../../shared/rules'
 import { CONTACT_EMAIL, faq, plans, roadmap, safety, sources, steps } from '../data'
 
 export function Levels() {
@@ -82,7 +83,8 @@ export function Pricing() {
           <h2 className="h2" id="pricing-title">Сколько стоит</h2>
           <p className="lead mt-4">
             Весь обмен бесплатный и таким останется: найти наставника, договориться, провести урок, получить Skill Coins,
-            отзыв и уровень. Premium добавляет два удобства для тех, кто занимается регулярно.
+            отзыв и уровень. Premium — для тех, кто занимается регулярно: {PREMIUM_MONTHLY_COINS} Skill Coins каждый
+            месяц и инструменты для учёбы и карьеры.
           </p>
         </div>
         <div className="grid max-w-[880px] gap-12 md:grid-cols-2 md:gap-8">
@@ -97,7 +99,10 @@ export function Pricing() {
               </p>
               <ul className="mb-6 flex-1">
                 {p.items.map((it) => (
-                  <li key={it} className="border-b border-rule py-2 text-ink-2">{it}</li>
+                  <li key={it.text} className="flex items-baseline justify-between gap-3 border-b border-rule py-2 text-ink-2">
+                    {it.text}
+                    {it.soon && <SoonTag />}
+                  </li>
                 ))}
               </ul>
               {/* Note goes above the button so every card's button sits on the same bottom line. */}

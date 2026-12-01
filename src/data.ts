@@ -1,5 +1,5 @@
 // All page copy in one place, so wording can change without touching layout.
-import { LESSON_MINUTES, LESSON_PRICE, PORTFOLIO_LIMIT, PREMIUM_PRICE, WELCOME_BONUS } from '../shared/rules'
+import { LESSON_MINUTES, LESSON_PRICE, PORTFOLIO_LIMIT, PREMIUM_MONTHLY_COINS, PREMIUM_PRICE, WELCOME_BONUS } from '../shared/rules'
 
 // Number for Premium payments in international format without "+": 8 701 012 08 06 → 7 701 012 08 06.
 export const WHATSAPP_PHONE = '77010120806'
@@ -54,8 +54,30 @@ export const sources = [
   'DataReportal, Digital 2025: Kazakhstan',
 ]
 
-/** What Premium adds. The whole exchange — search, requests, lessons, coins, reviews, levels — stays free. */
-export const premiumFeatures = [
+/**
+ * What Premium adds (pitch deck, "Business model" slide). The whole exchange — search, requests, lessons,
+ * coins, reviews, levels — stays free. `soon` marks features that aren't on the site yet.
+ */
+export const premiumFeatures: { title: string; text: string; soon?: boolean }[] = [
+  {
+    title: `${PREMIUM_MONTHLY_COINS} Skill Coins каждый месяц`,
+    text: `Начисляем ${PREMIUM_MONTHLY_COINS} SC на баланс за каждый оплаченный месяц — это ещё ${PREMIUM_MONTHLY_COINS / LESSON_PRICE} уроков.`,
+  },
+  {
+    title: 'AI-ассистент по обучению',
+    text: 'Поможет составить план занятий, подобрать наставника и подготовиться к уроку.',
+    soon: true,
+  },
+  {
+    title: 'Сертификация',
+    text: 'Возможность подтвердить навык сертификатом для резюме и стажировок.',
+    soon: true,
+  },
+  {
+    title: 'Карьерные воркшопы',
+    text: 'Встречи и мастер-классы о карьере, резюме и первой работе.',
+    soon: true,
+  },
   {
     title: 'Сохранённые подборки',
     text: 'Сохраните поиск — например, «Python», «Хочу учиться», Астана — и доска покажет, сколько новых подходящих наставников появилось с прошлого визита.',
@@ -66,15 +88,24 @@ export const premiumFeatures = [
   },
 ]
 
-export const plans = [
+export const plans: {
+  title: string
+  price: string
+  unit?: string
+  items: { text: string; soon?: boolean }[]
+  cta: { label: string; href: string; primary: boolean; external?: boolean }
+  note?: string
+}[] = [
   {
     title: 'Бесплатно',
     price: '0 ₸',
+    unit: 'навсегда',
     items: [
-      'Поиск наставников и фильтры',
-      'Заявки, уроки и подтверждение',
-      `${WELCOME_BONUS} SC при регистрации, ${LESSON_PRICE} SC за каждый проведённый урок`,
-      'Отзывы, уровни наставника и страница с опытом',
+      { text: 'Доступ к платформе обмена навыками' },
+      { text: `${WELCOME_BONUS} Skill Coins при регистрации` },
+      { text: `Учите других и получайте ${LESSON_PRICE} SC за каждый урок` },
+      { text: 'Учитесь новому у сверстников' },
+      { text: 'Отзывы, уровни наставника и страница с опытом' },
     ],
     cta: { label: 'Создать аккаунт', href: '/register', primary: true },
   },
@@ -82,9 +113,13 @@ export const plans = [
     title: 'Premium',
     price: `${PREMIUM_PRICE.toLocaleString('ru-RU')} ₸`,
     unit: 'в месяц',
-    items: ['Всё бесплатное', ...premiumFeatures.map((f) => f.title), 'Дни Premium в подарок за уровни «Проводник» и «Шебер»'],
+    items: [
+      { text: 'Всё из бесплатного' },
+      ...premiumFeatures.map((f) => ({ text: f.title, soon: f.soon })),
+      { text: 'Дни Premium в подарок за уровни «Проводник» и «Шебер»' },
+    ],
     cta: { label: 'Оформить через WhatsApp', href: waLink('Здравствуйте! Хочу оформить Premium в SkillSwap KZ.'), primary: false, external: true },
-    note: 'Пришлём счёт в WhatsApp, после оплаты включим Premium в вашем аккаунте в течение дня.',
+    note: `Пришлём счёт в WhatsApp, после оплаты включим Premium и начислим ${PREMIUM_MONTHLY_COINS} SC в течение дня.`,
   },
 ]
 
@@ -103,12 +138,12 @@ export const roadmap = [
 ]
 
 export const faq = [
-  { q: 'Это правда бесплатно?', a: 'Да. Обмен навыками бесплатный всегда: поиск, заявки, уроки, Skill Coins, отзывы и уровни. Платный только Premium с сохранёнными подборками и портфолио.' },
+  { q: 'Это правда бесплатно?', a: `Да. Обмен навыками бесплатный всегда: поиск, заявки, уроки, Skill Coins, отзывы и уровни. Платный только Premium: ${PREMIUM_MONTHLY_COINS} SC каждый месяц, сохранённые подборки, портфолио, а скоро — AI-ассистент, сертификация и карьерные воркшопы.` },
   { q: 'А если мне нечему учить?', a: 'Подойдёт всё, что вы знаете лучше сверстников: школьный предмет, язык, программа, хобби. Напишите как есть, мы поможем сформулировать.' },
   { q: 'Кто может участвовать?', a: 'Сейчас\u00A0— студенты вузов Астаны. Потом подключим старшеклассников (до 18 лет с согласия родителей) и другие города.' },
   { q: 'Почему контакты видны только после регистрации?', a: 'Чтобы Telegram и WhatsApp авторов не собирали случайные люди. Контакты видит только тот, кто вошёл в аккаунт и открыл объявление.' },
   { q: 'Как подтверждается, что урок был?', a: 'После урока вы ставите оценку и пишете пару слов. Если можете, прикрепите фото с занятия или скриншот переписки — так отзыву больше доверия.' },
-  { q: 'Как оплатить Premium?', a: 'Нажмите «Оформить через WhatsApp» в профиле или в тарифах. Мы пришлём счёт, а после оплаты включим Premium в вашем аккаунте в течение дня. Срок виден в профиле.' },
+  { q: 'Как оплатить Premium?', a: `Нажмите «Оформить через WhatsApp» в профиле или в тарифах. Мы пришлём счёт, а после оплаты в течение дня включим Premium и начислим ${PREMIUM_MONTHLY_COINS} SC. Каждый следующий оплаченный месяц — ещё ${PREMIUM_MONTHLY_COINS} SC. Срок виден в профиле.` },
   { q: 'Что такое уровни наставника?', a: 'За каждый урок, который подтвердили обе стороны, растёт ваш путь наставника: Искра, В деле, Проводник, Навигатор, Наставник, Шебер. За уровни дают значок и рамку объявления, дни Premium и кейс в портфолио. Уровень не тратится вместе с Skill Coins.' },
   { q: 'Сколько стоит урок в Skill Coins?', a: `Урок — это ${LESSON_MINUTES} минут за ${LESSON_PRICE} SC, а за каждый проведённый урок вы получаете ${LESSON_PRICE} SC. При регистрации дарим ${WELCOME_BONUS} SC, чтобы хватило на первые уроки.` },
   { q: 'Что мешает накрутить баллы?', a: 'Баллы переходят, только когда ученик отметил урок и автор объявления его подтвердил. Если автор говорит, что урока не было, обмен проверяет модератор.' },

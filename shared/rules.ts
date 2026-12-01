@@ -55,6 +55,11 @@ export const LESSON_MINUTES = 45
 
 /** Monthly price shown on the site; paid by hand through WhatsApp, then an admin switches Premium on. */
 export const PREMIUM_PRICE = 1990
+/** Skill Coins a Premium subscriber gets for each paid month (credited when an admin adds 30 days). */
+export const PREMIUM_MONTHLY_COINS = 100
+export const PREMIUM_MONTH_DAYS = 30
+/** Coins for a paid Premium period: 100 SC per full 30 days; reward days from levels give none. */
+export const premiumCoinsFor = (days: number) => Math.floor(days / PREMIUM_MONTH_DAYS) * PREMIUM_MONTHLY_COINS
 /** The most days an admin can add in one go (a year), to catch a typo with extra zeros. */
 export const PREMIUM_MAX_DAYS = 366
 /** Saved searches per Premium account. */

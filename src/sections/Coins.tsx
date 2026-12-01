@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Button } from 'antd'
 import { coinLessons } from '../data'
 import { LESSON_PRICE as PRICE, WELCOME_BONUS } from '../lib/store'
+import { PREMIUM_MONTHLY_COINS } from '../../shared/rules'
 
 const MAX_ROWS = 5
 
@@ -33,7 +34,10 @@ export default function Coins() {
             Любой урок стоит {PRICE} Skill Coins, за каждый проведённый урок вы получаете {PRICE}. Тратите их у кого
             угодно: научили Айгерим презентациям, а английский взяли у Ерлана. На первые уроки дарим {WELCOME_BONUS} SC.
           </p>
-          <p className="lead mt-3">Баллы нельзя купить, вывести или обменять на деньги. Это только мера времени, которое вы отдали другим.</p>
+          <p className="lead mt-3">
+            Баллы нельзя вывести или обменять на деньги. Их дают за уроки, при регистрации и с Premium —{' '}
+            {PREMIUM_MONTHLY_COINS} SC каждый месяц.
+          </p>
         </div>
 
         <div className="ledger relative max-w-[560px] rounded-paper bg-paper py-6 pr-4 pl-12 shadow-paper [--margin-x:32px] sm:py-8 sm:pr-8 sm:pl-16 sm:[--margin-x:44px]">
