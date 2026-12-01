@@ -1,7 +1,23 @@
-import { Button, Collapse, Tag, Timeline } from 'antd'
+import { Button, Collapse, Timeline } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { LevelsTable } from '../components/Growth'
 import { CONTACT_EMAIL, faq, plans, roadmap, safety, sources, steps } from '../data'
+
+export function Levels() {
+  return (
+    <section className="section-y bg-paper" id="levels" aria-labelledby="levels-title">
+      <div className="container-page">
+        <h2 className="h2" id="levels-title">Путь наставника</h2>
+        <p className="lead mt-4">
+          Skill Coins — это баланс для обмена, а уровень — ваш вклад. За каждый урок, который подтвердили обе стороны, вы
+          приближаетесь к следующему уровню. Уровень не тратится вместе с баллами.
+        </p>
+        <LevelsTable />
+      </div>
+    </section>
+  )
+}
 
 export function HowItWorks() {
   return (
@@ -58,22 +74,22 @@ export function Why() {
 }
 
 export function Pricing() {
+  const navigate = useNavigate()
   return (
     <section className="section-y" id="pricing" aria-labelledby="pricing-title">
       <div className="container-page">
         <div className="mb-12">
           <h2 className="h2" id="pricing-title">Сколько стоит</h2>
           <p className="lead mt-4">
-            Обмен знаниями бесплатный и таким останется. Платить будут только за дополнительные функции и учебные заведения
-            за свои программы.
+            Весь обмен бесплатный и таким останется: найти наставника, договориться, провести урок, получить Skill Coins,
+            отзыв и уровень. Premium добавляет два удобства для тех, кто занимается регулярно.
           </p>
         </div>
-        <div className="grid gap-12 md:grid-cols-3 md:gap-8">
+        <div className="grid max-w-[880px] gap-12 md:grid-cols-2 md:gap-8">
           {plans.map((p) => (
             <div key={p.title} className="flex flex-col border-t-2 border-ink pt-6">
               <h3 className="h3 flex items-center gap-2">
                 {p.title}
-                {p.tag && <Tag variant="filled" className="m-0 bg-wall font-semibold text-ink">{p.tag}</Tag>}
               </h3>
               <p className="mt-3 mb-4 text-[39px] leading-tight font-extrabold tracking-[-0.03em]">
                 {p.price}
@@ -90,8 +106,9 @@ export function Pricing() {
                 <Button
                   block
                   type={p.cta.primary ? 'primary' : 'default'}
-                  href={p.cta.href}
-                  {...(p.cta.href.startsWith('http') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                  {...(p.cta.href.startsWith('http')
+                    ? { href: p.cta.href, target: '_blank', rel: 'noopener noreferrer' }
+                    : { onClick: () => navigate(p.cta.href) })}
                 >
                   {p.cta.label}
                 </Button>
@@ -174,9 +191,10 @@ export function Footer() {
         <p className="font-bold">SkillSwap KZ, Астана, 2026</p>
         <nav aria-label="Ссылки в подвале" className="flex flex-wrap gap-x-2">
           {[
-            ['/board', 'Доска'],
-            ['/#how', 'Как это работает'],
-            ['/#pricing', 'Вузам'],
+            ['/board', 'Найти наставника'],
+            ['/#how', 'Как работает обмен'],
+            ['/#levels', 'Уровни'],
+            ['/#pricing', 'Premium'],
             ['/#faq', 'Вопросы'],
           ].map(([to, label]) => (
             <Link key={to} to={to} className="inline-flex min-h-11 items-center px-2 text-[15px] text-ink-2 hover:text-ink hover:underline">

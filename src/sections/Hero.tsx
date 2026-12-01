@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Button, Input } from 'antd'
+import { useNavigate } from 'react-router'
 import { Pin, TearTabs, vars } from '../components/Paper'
+import { LESSON_PRICE } from '../../shared/rules'
 
 type Props = {
   /** Called with what the visitor wrote, so the join form doesn't ask twice. */
@@ -10,6 +12,7 @@ type Props = {
 export default function Hero({ onPost }: Props) {
   const [give, setGive] = useState('играть на гитаре')
   const [want, setWant] = useState('английскому')
+  const navigate = useNavigate()
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -25,9 +28,17 @@ export default function Hero({ onPost }: Props) {
             Умеешь одно&nbsp;— научись другому.
           </h1>
           <p className="mt-6 max-w-[44ch] text-[clamp(17px,1.5vw,20px)] text-ink-2">
-            SkillSwap KZ&nbsp;— бесплатная доска обмена навыками для студентов. Вы учите тому, что умеете, а взамен учитесь
-            у других. Напишите своё объявление, пару мы подберём сами.
+            Помогай студентам осваивать то, что умеешь, получай Skill Coins и трать их на занятия с другими. Английский,
+            Excel, дизайн, программирование, музыка&nbsp;— начни с того, что интересно тебе.
           </p>
+          <p className="mt-6 max-w-[44ch] border-l-2 border-gold pl-4 text-ink-2">
+            Урок Figma для Айгерим&nbsp;— +{LESSON_PRICE}&nbsp;SC. Урок английского у Данияра&nbsp;— −{LESSON_PRICE}&nbsp;SC.
+            Учить и учиться можно у разных людей, взаимное совпадение не нужно.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Button type="primary" size="large" onClick={() => navigate('/board')}>Найти наставника</Button>
+            <Button size="large" htmlType="submit" form="compose">Поделиться навыком</Button>
+          </div>
         </div>
 
         <div className="relative overflow-hidden rounded-wall bg-wall px-4 py-8 sm:px-6 sm:pt-[clamp(40px,5vw,64px)]">
@@ -80,9 +91,9 @@ export default function Hero({ onPost }: Props) {
 
           <div className="relative z-[2] mt-8 flex flex-col items-center gap-2 text-center">
             <Button type="primary" size="large" htmlType="submit" form="compose" className="w-full sm:w-auto">
-              Повесить объявление
+              Создать аккаунт
             </Button>
-            <p className="text-[15px] text-ink-3">Бесплатно. Нужен только Telegram.</p>
+            <p className="text-[15px] text-ink-3">Бесплатно. Нужны имя, город и Telegram или WhatsApp.</p>
           </div>
         </div>
       </div>

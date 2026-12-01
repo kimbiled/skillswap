@@ -89,6 +89,15 @@
     padding: 32px 24px 0;
     transform: rotate(var(--tilt, 0deg));
   }
+  /* mentor-level frames: earned at "В деле" (bronze) and "Наставник" (silver) */
+  .flyer.frame-bronze { box-shadow: var(--shadow-paper), inset 0 0 0 3px #B9783F; }
+  .flyer.frame-silver { box-shadow: var(--shadow-paper), inset 0 0 0 3px #8E9AAF, inset 0 0 0 6px #E4E8EF; }
+  /* printing the portfolio page for a résumé: only the page content, no navigation */
+  @media print {
+    header, footer, .no-print { display: none !important; }
+    body { background: #fff; }
+    .flyer { box-shadow: none; transform: none; border: 1px solid #ccc; }
+  }
   .pin {
     position: absolute;
     top: 10px;

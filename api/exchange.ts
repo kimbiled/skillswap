@@ -1,4 +1,4 @@
-import type { Query, Row } from './_lib/db.js'
+import { ADMITTED_SQL, LISTED_SQL, type Query, type Row } from './_lib/db.js'
 import { HttpError, json, logEvent, readJson, requireUser, route } from './_lib/http.js'
 import { ACTIVE, LESSON_PRICE, type ExchangeStatus } from '../shared/rules.js'
 
@@ -14,7 +14,8 @@ type Body = {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PHOTO_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/
 const NOT_ENOUGH = `Для урока нужно ${LESSON_PRICE} SC. Проведите занятие, чтобы заработать баллы.`
-const UNAVAILABLE = new HttpError(409, 'Это действие сейчас недоступно. Обновите страницу.')
+const PROFILE_FIRST = 'Перед первой заявкой заполните профиль: фамилию, возраст и вуз. Это займёт минуту.'
+const UNAVAILABLE =new HttpError(409, 'Это действие сейчас недоступно. Обновите страницу.')
 
 const uuid = (v: unknown) => {
   if (typeof v !== 'string' || !UUID_RE.test(v)) throw new HttpError(400, 'Некорректный запрос')
@@ -56,8 +57,11 @@ export const POST = route(async (req, q) => {
     case 'open': {
       const teacherId = uuid(b.teacherId)
       if (teacherId === me) throw new HttpError(400, 'Это ваше объявление')
+      // Registration is short; what the pilot needs (surname, age, school) is asked before the first request.
+      const [learner] = await q(`SELECT ${ADMITTED_SQL} AS admitted FROM users WHERE id = $1`, [me])
+      if (!learner?.admitted) throw new HttpError(428, PROFILE_FIRST)
       if ((await available(q, me)) < LESSON_PRICE) throw new HttpError(402, NOT_ENOUGH)
-      const [teacher] = await q(`SELECT teach FROM users WHERE id = $1 AND NOT ad_hidden`, [teacherId])
+      const [teacher] = await q(`SELECT teach FROM users WHERE id = $1 AND ${LISTED_SQL}`, [teacherId])
       if (!teacher) throw new HttpError(404, 'Объявление не найдено')
       const skill = typeof b.skill === 'string' && teacher.teach.includes(b.skill) ? b.skill : teacher.teach[0]
       ;[ex] = await q(

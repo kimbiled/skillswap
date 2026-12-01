@@ -3,7 +3,7 @@ import { Badge, Button, DatePicker, Empty, Form, Input, Popconfirm, Progress, Ra
 import { UploadOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import { Navigate, useNavigate } from 'react-router'
-import { Contacts, RatingLine, ReviewsDrawer, formatRating, shortName, useAction, years } from '../components/AdCard'
+import { Contacts, RatingLine, ReviewsDrawer, bio, formatRating, shortName, useAction } from '../components/AdCard'
 import {
   ACTIVE, LESSON_PRICE, WELCOME_BONUS, availableOf, balanceOf, confirmLesson, currentUser, disputeLesson, learningProgress,
   logout, markFailed, markMet, photoUrl, ratingOf, reservedOf, reviewsFor, scheduleExchange, submitLesson, useDB, userById,
@@ -122,7 +122,7 @@ function LearningCard({ exchange }: { exchange: Exchange }) {
         <div>
           <p className="text-sm font-semibold text-ink-3">Учусь у</p>
           <h3 className="h3">{shortName(teacher)} — {exchange.skill ?? teacher.teach.join(', ')}</h3>
-          <p className="mt-1 text-sm text-ink-3">{years(teacher.age)}, {teacher.university}</p>
+          <p className="mt-1 text-sm text-ink-3">{bio(teacher)}</p>
         </div>
         <Contacts user={teacher} />
       </div>
@@ -182,7 +182,7 @@ function TeachingCard({ exchange }: { exchange: Exchange }) {
   return (
     <article className="flyer pb-6">
       <p className="text-sm font-semibold text-ink-3">Учу{exchange.skill ? `: ${exchange.skill}` : ''}</p>
-      <h3 className="h3">{shortName(learner)}, {years(learner.age)}, {learner.university}</h3>
+      <h3 className="h3">{[shortName(learner), bio(learner)].filter(Boolean).join(', ')}</h3>
       <div className="mt-2"><Contacts user={learner} /></div>
       {exchange.date && <p className="mt-2 text-ink-2">Встреча: {fmt(exchange.date)}</p>}
 
@@ -404,7 +404,7 @@ export default function ExchangesPage() {
                 <div className="grid gap-6">
                   <div className="flyer max-w-[560px] pb-6">
                     <p className="h3">{me.firstName} {me.lastName}</p>
-                    <p className="mt-1 text-ink-3">Логин: {me.login}. {years(me.age)}, {me.university}</p>
+                    <p className="mt-1 text-ink-3">Логин: {me.login}. {bio(me)}</p>
                     <div className="mt-3"><Contacts user={me} /></div>
                     <p className="mt-4 text-sm font-semibold text-ink-3">Научу</p>
                     <p className="text-lg font-semibold">{me.teach.join(', ')}</p>

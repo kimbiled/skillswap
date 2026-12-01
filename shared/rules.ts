@@ -47,3 +47,67 @@ export const CITIES = [
 export const OTHER_CITY = 'Другой город' satisfies (typeof CITIES)[number]
 export type City = (typeof CITIES)[number]
 export const isCity = (v: unknown): v is City => typeof v === 'string' && (CITIES as readonly string[]).includes(v)
+
+/** One lesson for 10 SC is 45 minutes, so both sides know what they agree to. */
+export const LESSON_MINUTES = 45
+
+/* ---------- Premium ---------- */
+
+/** Monthly price shown on the site; paid by hand through WhatsApp, then an admin switches Premium on. */
+export const PREMIUM_PRICE = 1990
+/** The most days an admin can add in one go (a year), to catch a typo with extra zeros. */
+export const PREMIUM_MAX_DAYS = 366
+/** Saved searches per Premium account. */
+export const SAVED_SEARCH_LIMIT = 10
+/** Portfolio cases: Premium shows up to this many, the "Навигатор" level shows the first one for free. */
+export const PORTFOLIO_LIMIT = 5
+
+export const isPremiumActive = (until: string | Date | null | undefined, now = Date.now()) =>
+  until != null && new Date(until).getTime() > now
+
+/* ---------- Mentor path ---------- */
+
+/**
+ * Levels for confirmed lessons taught. Only rewards the site actually gives are listed:
+ * the level badge, a card frame, Premium days (activated by the user when they want) and
+ * one free portfolio case. Coins are never minted for a level.
+ */
+export type MentorLevel = {
+  lessons: number
+  name: string
+  reward: string
+  premiumDays?: number
+  frame?: 'bronze' | 'silver'
+  freeCase?: boolean
+}
+
+export const MENTOR_LEVELS: MentorLevel[] = [
+  { lessons: 1, name: 'Искра', reward: 'Значок первого занятия на объявлении' },
+  { lessons: 5, name: 'В деле', reward: 'Бронзовая рамка объявления', frame: 'bronze' },
+  { lessons: 10, name: 'Проводник', reward: '3 дня Premium', premiumDays: 3 },
+  { lessons: 20, name: 'Навигатор', reward: 'Один кейс в портфолио без Premium', freeCase: true },
+  { lessons: 30, name: 'Наставник', reward: 'Серебряная рамка объявления', frame: 'silver' },
+  { lessons: 50, name: 'Шебер', reward: '7 дней Premium', premiumDays: 7 },
+]
+
+/** Current level (null before the first lesson), the next one, and what has been unlocked so far. */
+export function mentorPath(taught: number) {
+  const reached = MENTOR_LEVELS.filter((l) => taught >= l.lessons)
+  return {
+    level: reached.at(-1) ?? null,
+    next: MENTOR_LEVELS.find((l) => taught < l.lessons) ?? null,
+    frame: [...reached].reverse().find((l) => l.frame)?.frame ?? null,
+    freeCase: reached.some((l) => l.freeCase),
+    premiumDaysEarned: reached.reduce((s, l) => s + (l.premiumDays ?? 0), 0),
+  }
+}
+
+/** How many portfolio cases other people see: all with Premium, one from "Навигатор", none otherwise. */
+export const visibleCases = (taught: number, premium: boolean) =>
+  premium ? PORTFOLIO_LIMIT : mentorPath(taught).freeCase ? 1 : 0
+
+/* ---------- Search ---------- */
+
+/** "learn": I want to learn X, so search what people teach. "teach": I look for students, so search what people want. */
+export type SearchMode = 'learn' | 'teach'
+export const isSearchMode = (v: unknown): v is SearchMode => v === 'learn' || v === 'teach'

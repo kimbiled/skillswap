@@ -1,11 +1,13 @@
-import { useMemo } from 'react'
-import { App, Button, Form, Input, Spin } from 'antd'
-import { Link, Navigate } from 'react-router'
+import { useEffect, useMemo } from 'react'
+import { App, Button, Form, Input, Spin, Steps } from 'antd'
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Pin, vars } from '../components/Paper'
-import { formatPhone, useAction } from '../components/AdCard'
+import AdCard, { formatPhone, useAction } from '../components/AdCard'
 import ProfileFields from '../components/ProfileFields'
+import { MentorPathCard, PortfolioEditor, PremiumCard } from '../components/Growth'
 import { PASSWORD_MIN } from '../../shared/rules'
-import { changePassword, currentUser, setAdHidden, updateProfile, useDB, type ProfileInput, type User } from '../lib/store'
+import { safeNext } from '../lib/next'
+import { changePassword, currentUser, isAdmitted, setAdHidden, updateProfile, useDB, type ProfileInput, type User } from '../lib/store'
 
 type PasswordValues = { current: string; next: string; next2: string }
 
@@ -49,39 +51,51 @@ function PasswordForm() {
   )
 }
 
+/** Publishing is its own step, with a preview of the card as others will see it. */
 function AdVisibility({ me }: { me: User }) {
   const { modal } = App.useApp()
   const [run, busy] = useAction()
 
   const remove = () =>
     modal.confirm({
-      title: 'Удалить объявление с доски?',
+      title: 'Снять объявление с доски?',
       content: 'Его перестанут видеть другие участники. Аккаунт, Skill Coins, обмены и отзывы останутся, а объявление можно вернуть в любой момент.',
-      okText: 'Удалить',
+      okText: 'Снять',
       okButtonProps: { danger: true },
       cancelText: 'Отмена',
-      onOk: () => run(() => setAdHidden(true), 'Объявление удалено с доски.'),
+      onOk: () => run(() => setAdHidden(true), 'Объявление снято с доски.'),
     })
+
+  const admitted = isAdmitted(me)
+  const canPublish = admitted && me.teach.length > 0
 
   return (
     <div className="flyer w-full max-w-[560px] px-5 pt-12 pb-8 sm:px-8" style={vars({ '--tilt': '0.2deg' })}>
       <Pin />
       <h2 className="h3">Объявление на доске</h2>
-      {me.hidden ? (
-        <>
-          <p className="mt-2 text-ink-2">Сейчас ваше объявление скрыто: его никто не видит, и новые ученики не могут открыть ваши контакты.</p>
-          <Button type="primary" size="large" className="mt-5" loading={busy} onClick={() => run(() => setAdHidden(false), 'Объявление снова на доске.')}>
-            Вернуть на доску
-          </Button>
-        </>
+      {me.listed ? (
+        <p className="mt-2 text-ink-2">Объявление видно всем на доске. Если вы больше не хотите получать заявки, снимите его.</p>
+      ) : !admitted ? (
+        <p className="mt-2 text-ink-2">Сначала заполните профиль выше. Учиться у других можно и без своего объявления.</p>
+      ) : !canPublish ? (
+        <p className="mt-2 text-ink-2">Добавьте в профиль хотя бы один навык в поле «Научу» — и сможете повесить объявление.</p>
       ) : (
-        <>
-          <p className="mt-2 text-ink-2">Объявление видно всем на доске. Если вы больше не хотите получать заявки, удалите его.</p>
-          <Button danger size="large" className="mt-5" loading={busy} onClick={remove}>
-            Удалить объявление
-          </Button>
-        </>
+        <p className="mt-2 text-ink-2">Так ваше объявление увидят другие. Проверьте и опубликуйте, когда будете готовы проводить занятия.</p>
       )}
+
+      {canPublish && (
+        <div className="mt-6 rounded-wall bg-wall p-4 sm:p-6">
+          <AdCard owner={me} me={null} preview onNeedAuth={() => {}} />
+        </div>
+      )}
+
+      {me.listed ? (
+        <Button danger size="large" className="mt-5" loading={busy} onClick={remove}>Снять с доски</Button>
+      ) : canPublish ? (
+        <Button type="primary" size="large" className="mt-5" loading={busy} onClick={() => run(() => setAdHidden(false), 'Объявление на доске.')}>
+          Опубликовать объявление
+        </Button>
+      ) : null}
     </div>
   )
 }
@@ -91,6 +105,10 @@ export default function ProfilePage() {
   const me = currentUser(db)
   const [form] = Form.useForm<ProfileInput>()
   const [run, busy] = useAction()
+  const navigate = useNavigate()
+  const [params] = useSearchParams()
+  const welcome = params.get('welcome') === '1'
+  const next = params.get('next') ? safeNext(params.get('next')) : null
 
   // Filled once per account: re-filling on every state refresh would wipe edits in progress.
   const initial = useMemo(
@@ -100,38 +118,71 @@ export default function ProfilePage() {
         lastName: me.lastName,
         age: me.age,
         city: me.city,
-        university: me.university,
+        university: me.university ?? '',
         telegram: me.telegram ? `@${me.telegram}` : '',
         whatsapp: me.whatsapp ? formatPhone(me.whatsapp) : '',
         teach: me.teach,
         learn: me.learn,
         about: me.about ?? '',
-        // Someone under 18 already confirmed this at registration.
-        parentConsent: me.age < 18,
+        // Someone under 18 already confirmed this when they saved the profile.
+        parentConsent: me.age != null && me.age < 18,
       },
     [me?.id], // eslint-disable-line react-hooks/exhaustive-deps
   )
 
+  // Links like /profile#premium arrive before the page has data; scroll once the section exists.
+  const { hash } = useLocation()
+  const ready = db.loaded && Boolean(me)
+  useEffect(() => {
+    if (ready && hash) document.getElementById(decodeURIComponent(hash.slice(1)))?.scrollIntoView()
+  }, [ready, hash])
+
   if (!db.loaded) return <div className="grid min-h-[50vh] place-items-center"><Spin size="large" /></div>
   if (!me) return <Navigate to="/login?next=/profile" replace />
 
+  const admitted = isAdmitted(me)
   const save = (v: ProfileInput) =>
-    run(() => updateProfile({ ...v, firstName: v.firstName.trim(), lastName: v.lastName.trim(), university: v.university.trim() }), me.hidden ? 'Профиль сохранён.' : 'Профиль сохранён. Изменения уже на доске.')
+    run(async () => {
+      await updateProfile({ ...v, firstName: v.firstName.trim(), lastName: v.lastName.trim(), university: v.university.trim() })
+      // Right after registration, go back to where the person was heading (usually the board).
+      if (!admitted && next) navigate(next)
+    }, me.listed ? 'Профиль сохранён. Изменения уже на доске.' : 'Профиль сохранён.')
 
   return (
     <section className="section-y bg-wall pt-[clamp(40px,6vw,72px)]" aria-labelledby="profile-title">
       <div className="container-page grid items-start gap-[clamp(40px,6vw,96px)] lg:grid-cols-[5fr_6fr]">
         <div className="lg:sticky lg:top-24">
-          <h1 className="h2" id="profile-title">Мой профиль</h1>
-          <p className="lead mt-4">
-            Добавьте навыки, поменяйте контакты или описание. Изменения сразу появятся в вашем объявлении и в рекомендациях на доске.
-          </p>
+          <h1 className="h2" id="profile-title">{welcome || !admitted ? 'Ещё один шаг' : 'Мой профиль'}</h1>
+          {!admitted ? (
+            <>
+              <p className="lead mt-4">
+                Аккаунт создан, доску уже можно смотреть. Перед первой заявкой укажите фамилию, возраст и вуз или школу: так
+                наставники знают, с кем договариваются.
+              </p>
+              <Steps
+                direction="vertical"
+                size="small"
+                current={1}
+                className="mt-8"
+                items={[
+                  { title: 'Аккаунт', content: 'Готово' },
+                  { title: 'Профиль', content: 'Фамилия, возраст, вуз, навыки' },
+                  { title: 'Объявление', content: 'Когда будете готовы учить сами' },
+                ]}
+              />
+            </>
+          ) : (
+            <p className="lead mt-4">
+              Меняйте навыки, контакты и описание, публикуйте объявление и следите за своим путём наставника.
+            </p>
+          )}
           <p className="mt-6 text-ink-2">
             Логин: <span className="font-semibold text-ink">{me.login}</span> — его поменять нельзя.
           </p>
           <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2">
-            <Link to="/board" className="text-ink underline underline-offset-3">Открыть доску</Link>
+            <Link to="/board" className="text-ink underline underline-offset-3">Найти наставника</Link>
             <Link to="/me" className="text-ink underline underline-offset-3">Мои обмены</Link>
+            <Link to={`/u/${me.id}`} className="text-ink underline underline-offset-3">Моя страница наставника</Link>
           </div>
         </div>
 
@@ -149,11 +200,14 @@ export default function ProfilePage() {
             <Pin />
             <ProfileFields form={form} first />
             <Button type="primary" size="large" htmlType="submit" block loading={busy}>
-              Сохранить изменения
+              {admitted ? 'Сохранить изменения' : next ? 'Сохранить и перейти к доске' : 'Сохранить профиль'}
             </Button>
           </Form>
 
           <AdVisibility me={me} />
+          <MentorPathCard me={me} />
+          <PremiumCard me={me} />
+          <PortfolioEditor me={me} />
           <PasswordForm />
         </div>
       </div>

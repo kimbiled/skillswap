@@ -83,7 +83,39 @@ const SCHEMA = [
   `UPDATE users SET granted = 10 + bonus WHERE granted IS NULL`,
   `ALTER TABLE users ALTER COLUMN granted SET DEFAULT ${WELCOME_BONUS}`,
   `ALTER TABLE users ALTER COLUMN granted SET NOT NULL`,
+  // Two-step registration: the account needs only a name, a city and one contact.
+  // Surname, age and school are filled in the profile before the first request; skills before publishing.
+  `ALTER TABLE users ALTER COLUMN last_name DROP NOT NULL`,
+  `ALTER TABLE users ALTER COLUMN age DROP NOT NULL`,
+  `ALTER TABLE users ALTER COLUMN university DROP NOT NULL`,
+  `ALTER TABLE users ALTER COLUMN telegram DROP NOT NULL`,
+  `ALTER TABLE users ALTER COLUMN whatsapp DROP NOT NULL`,
+  `ALTER TABLE users ALTER COLUMN teach SET DEFAULT '{}'`,
+  `ALTER TABLE users ALTER COLUMN learn SET DEFAULT '{}'`,
+  // When the ad last went on the board; saved searches count ads newer than their last visit.
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS listed_at timestamptz`,
+  // Premium: paid by hand (WhatsApp) and switched on by an admin, or from mentor-level rewards.
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS premium_until timestamptz`,
+  // Premium days from mentor levels the user has already activated.
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS premium_reward_days int NOT NULL DEFAULT 0`,
+  // Portfolio cases: [{ title, text, url? }].
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS portfolio jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `CREATE TABLE IF NOT EXISTS saved_searches (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    query text NOT NULL,
+    mode text NOT NULL,
+    city text,
+    seen_at timestamptz NOT NULL DEFAULT now(),
+    created_at timestamptz NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS saved_searches_user_idx ON saved_searches (user_id)`,
 ]
+
+/** SQL: the profile has what the pilot needs before a first request (surname, age, school). */
+export const ADMITTED_SQL = `(last_name IS NOT NULL AND age IS NOT NULL AND university IS NOT NULL)`
+/** SQL: the ad can be on the board — admitted, at least one skill to teach, not taken down. */
+export const LISTED_SQL = `(${ADMITTED_SQL} AND cardinality(teach) > 0 AND NOT ad_hidden)`
 
 let ready: Promise<Query> | undefined
 

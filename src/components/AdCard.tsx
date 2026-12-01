@@ -1,13 +1,17 @@
 import { useRef, useState } from 'react'
 import { App, Button, Drawer, Empty, Rate } from 'antd'
 import dayjs from 'dayjs'
+import { Link, useNavigate } from 'react-router'
 import { Pin, vars } from './Paper'
 import {
-  LESSON_PRICE, availableOf, markContacted, markFailed, matchedSkill, openContact, photoUrl, ratingOf, reviewsFor,
-  OTHER_CITY, useDB, userById, type Exchange, type User,
+  LESSON_PRICE, availableOf, isAdmitted, levelOf, markContacted, markFailed, matchedSkill, openContact, photoUrl, ratingOf, reviewsFor,
+  shortName, OTHER_CITY, useDB, userById, type Exchange, type User,
 } from '../lib/store'
 
-export function years(n: number) {
+export { shortName }
+
+export function years(n?: number) {
+  if (n == null) return ''
   const mod10 = n % 10
   const mod100 = n % 100
   if (mod10 === 1 && mod100 !== 11) return `${n} год`
@@ -15,7 +19,34 @@ export function years(n: number) {
   return `${n} лет`
 }
 
-export const shortName = (u: User) => `${u.firstName} ${u.lastName.charAt(0)}.`
+/** "20 лет, КазНУ" — whatever of age and school is filled in. */
+export const bio = (u: User) => [years(u.age), u.university].filter(Boolean).join(', ')
+
+/** "12 занятий" with the right Russian ending. */
+export function lessons(n: number) {
+  const mod10 = n % 10
+  const mod100 = n % 100
+  if (mod10 === 1 && mod100 !== 11) return `${n} занятие`
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} занятия`
+  return `${n} занятий`
+}
+
+/** "Уровень «В деле»" tag, or "Новый наставник" before the first confirmed lesson. */
+export function LevelTag({ user }: { user: User }) {
+  const { level } = levelOf(user)
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-bold ${level ? 'bg-ink text-white' : 'bg-wall text-ink'}`}>
+      {level ? `★ ${level.name}` : 'Новый наставник'}
+    </span>
+  )
+}
+
+/** "Проведено занятий: 12, из них по Figma: 8" — counts only lessons confirmed by both sides. */
+export function experience(u: User, skill?: string) {
+  if (!u.taught) return ''
+  const bySkill = skill ? u.taughtSkills[skill] : undefined
+  return `Проведено занятий: ${u.taught}${bySkill && bySkill < u.taught ? `, из них по теме «${skill}»: ${bySkill}` : ''}`
+}
 export const formatRating = (r: number) => r.toLocaleString('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 
 /**
@@ -74,11 +105,13 @@ export function RatingLine({ user, onClick }: { user: User; onClick: () => void 
   const db = useDB()
   const count = reviewsFor(db, user.id).length
   const rating = ratingOf(db, user.id)
+  // No empty stars for someone without reviews yet: that reads as a bad rating.
+  if (!count) return <p className="inline-flex min-h-11 items-center self-start text-sm text-ink-3">Отзывов пока нет</p>
   return (
     <button type="button" onClick={onClick} className="inline-flex min-h-11 cursor-pointer items-center gap-2 self-start text-sm text-ink-2 hover:text-ink">
       <Rate disabled allowHalf value={rating} className="text-sm" />
-      {count > 0 && <span className="font-bold text-ink tabular-nums">{formatRating(rating)}</span>}
-      <span className="underline underline-offset-3">{count ? `Отзывы: ${count}` : 'Отзывов пока нет'}</span>
+      <span className="font-bold text-ink tabular-nums">{formatRating(rating)}</span>
+      <span className="underline underline-offset-3">Отзывы: {count}</span>
     </button>
   )
 }
@@ -125,32 +158,50 @@ type Props = {
   /** Shown above the title, e.g. "Взаимный обмен" on recommendations. */
   note?: string
   onNeedAuth: () => void
+  /** The owner's own preview before publishing: no contact buttons. */
+  preview?: boolean
 }
 
-export default function AdCard({ owner, me, exchange, tilt = 0, note, onNeedAuth }: Props) {
+export default function AdCard({ owner, me, exchange, tilt = 0, note, onNeedAuth, preview = false }: Props) {
   const db = useDB()
   const [run, busy] = useAction()
   const [reviewsOpen, setReviewsOpen] = useState(false)
+  const navigate = useNavigate()
   const short = me ? availableOf(db, me.id) < LESSON_PRICE : false
+  // Registration is short; surname, age and school are filled in the profile before the first request.
+  const needsProfile = me ? !isAdmitted(me) : false
+  const { frame } = levelOf(owner)
+  const skill = matchedSkill(owner, me)
 
-  const reveal = () => (me ? run(() => openContact(owner.id, matchedSkill(owner, me))) : onNeedAuth())
+  const reveal = () => (me ? run(() => openContact(owner.id, skill)) : onNeedAuth())
 
   return (
-    <article className="flyer flex flex-col" style={vars({ '--tilt': `${tilt}deg` })}>
+    <article className={`flyer flex flex-col ${frame ? `frame-${frame}` : ''}`} style={vars({ '--tilt': `${tilt}deg` })}>
       <Pin />
-      {note && <p className="mb-2 self-start rounded-md bg-gold px-2 py-0.5 text-xs font-bold">{note}</p>}
+      <div className="mb-2 flex flex-wrap gap-2">
+        {note && <p className="rounded-md bg-gold px-2 py-0.5 text-xs font-bold">{note}</p>}
+        <LevelTag user={owner} />
+      </div>
       <p className="text-sm font-semibold text-ink-3">Научу</p>
       <h3 className="text-[25px] leading-tight font-extrabold tracking-[-0.02em] text-balance">{owner.teach.join(', ')}</h3>
       <p className="mt-3 text-sm font-semibold text-ink-3">Хочу научиться</p>
       <p className="text-lg leading-snug font-semibold">{owner.learn.join(', ')}</p>
       {owner.about && <p className="mt-3 text-ink-2">{owner.about}</p>}
       <p className="mt-3 text-sm text-ink-3">
-        {[shortName(owner), years(owner.age), owner.city !== OTHER_CITY && owner.city, owner.university].filter(Boolean).join(', ')}
+        <Link to={`/u/${owner.id}`} className="font-semibold text-ink underline underline-offset-3">{shortName(owner)}</Link>
+        {', '}
+        {[years(owner.age), owner.city !== OTHER_CITY && owner.city, owner.university].filter(Boolean).join(', ')}
       </p>
+      {owner.taught > 0 && <p className="mt-1 text-sm text-ink-2">{experience(owner, skill)}</p>}
       <RatingLine user={owner} onClick={() => setReviewsOpen(true)} />
 
-      <div className="mt-auto -mx-6 border-t-[1.5px] border-dashed border-rule-dash px-6 pt-4 pb-6">
-        {!exchange ? (
+      {preview ? <div className="pb-6" /> : <div className="mt-auto -mx-6 border-t-[1.5px] border-dashed border-rule-dash px-6 pt-4 pb-6">
+        {!exchange && needsProfile ? (
+          <>
+            <Button block onClick={() => navigate('/profile?next=/board')}>Заполнить профиль</Button>
+            <p className="mt-2 text-center text-sm text-ink-3">Перед первой заявкой: фамилия, возраст и вуз</p>
+          </>
+        ) : !exchange ? (
           <>
             <Button block onClick={reveal} loading={busy} disabled={short} aria-describedby={short ? `short-${owner.id}` : undefined}>
               Показать контакты
@@ -176,7 +227,7 @@ export default function AdCard({ owner, me, exchange, tilt = 0, note, onNeedAuth
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
       <ReviewsDrawer user={owner} open={reviewsOpen} onClose={() => setReviewsOpen(false)} />
     </article>

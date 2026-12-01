@@ -36,11 +36,12 @@ type AdminUser = {
   login: string
   admin: boolean
   name: string
-  age: number
+  age?: number // empty until the user fills in the profile (step 2)
   city: string
-  university: string
-  telegram: string
-  whatsapp: string
+  university?: string
+  telegram?: string
+  whatsapp?: string
+  premiumUntil?: string // only while Premium is active
   createdAt: string
   locked: boolean
   taught: number
@@ -79,7 +80,12 @@ const EVENT_LABEL: Record<string, { label: string; color?: string }> = {
   profile_update: { label: 'Изменил профиль', color: 'blue' },
   password_change: { label: 'Сменил пароль', color: 'blue' },
   ad_hide: { label: 'Удалил объявление', color: 'orange' },
-  ad_show: { label: 'Вернул объявление', color: 'blue' },
+  ad_show: { label: 'Опубликовал объявление', color: 'blue' },
+  demand: { label: 'Запрос на навык', color: 'magenta' },
+  search_save: { label: 'Сохранил подборку', color: 'gold' },
+  premium_reward: { label: 'Активировал дни Premium', color: 'gold' },
+  portfolio_update: { label: 'Изменил портфолио', color: 'blue' },
+  admin_premium: { label: 'Premium от админа', color: 'gold' },
 }
 
 const FIELD_LABEL: Record<string, string> = {
@@ -110,6 +116,10 @@ function describe(e: LogEvent) {
   if (typeof d.removed === 'number') parts.push(`удалено аккаунтов: ${d.removed}`)
   if (typeof d.balanceTo === 'number') parts.push(`баланс: ${d.balanceFrom} → ${d.balanceTo} SC`)
   if (Array.isArray(d.changed)) parts.push(`изменено: ${d.changed.map((f) => FIELD_LABEL[f as string] ?? f).join(', ')}`)
+  if (typeof d.query === 'string') parts.push(`«${d.query}»`)
+  if (typeof d.days === 'number') parts.push(d.days ? `+${d.days} дн. Premium` : 'Premium отключён')
+  if (typeof d.until === 'string') parts.push(`до ${fmt(d.until)}`)
+  if (typeof d.cases === 'number') parts.push(`кейсов: ${d.cases}`)
   if (typeof d.ip === 'string') parts.push(`IP ${d.ip}`)
   return parts.join(', ')
 }
@@ -293,13 +303,36 @@ function BalanceCell({ user: u, onChange }: { user: AdminUser; onChange: () => v
   )
 }
 
+/** Premium after a WhatsApp payment: add 30 days (an active subscription is extended) or switch it off. */
+function PremiumCell({ user: u, onChange }: { user: AdminUser; onChange: () => void }) {
+  const [run, busy] = useAction()
+  const set = (days: number) =>
+    run(async () => {
+      await api('/api/admin', { body: { action: 'premium', id: u.id, days } })
+      onChange()
+    }, days ? `${u.name}: Premium +${days} дн.` : `${u.name}: Premium отключён`)
+  return (
+    <span className="flex flex-col items-start gap-1 text-sm">
+      {u.premiumUntil ? <span>до {dayjs(u.premiumUntil).format('D MMM YYYY')}</span> : <span className="text-ink-3">нет</span>}
+      <span className="flex gap-1">
+        <Button size="small" loading={busy} onClick={() => set(30)} aria-label={`Добавить ${u.name} 30 дней Premium`}>+30 дн.</Button>
+        {u.premiumUntil && (
+          <Popconfirm title="Отключить Premium?" okText="Отключить" cancelText="Отмена" onConfirm={() => set(0)}>
+            <Button size="small" type="text" danger disabled={busy}>Снять</Button>
+          </Popconfirm>
+        )}
+      </span>
+    </span>
+  )
+}
+
 function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => void }) {
   const { modal } = App.useApp()
   const [run] = useAction()
   const [query, setQuery] = useState('')
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return q ? users.filter((u) => [u.name, u.login, u.telegram, u.whatsapp, u.city, u.university].some((s) => s.toLowerCase().includes(q))) : users
+    return q ? users.filter((u) => [u.name, u.login, u.telegram, u.whatsapp, u.city, u.university].some((s) => s?.toLowerCase().includes(q))) : users
   }, [users, query])
 
   const reset = (u: AdminUser) =>
@@ -373,14 +406,17 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
           getCheckboxProps: (u) => ({ disabled: u.admin, 'aria-label': `Выбрать ${u.name}` }),
         }}
         pagination={{ pageSize: 30, showSizeChanger: false }}
-        scroll={{ x: 1100 }}
+        scroll={{ x: 1260 }}
         columns={[
           {
             title: 'Пользователь',
             render: (_, u) => (
               <span className="flex flex-col">
                 <span className="font-semibold">{u.name}{u.admin && <Tag color="purple" className="ml-2">админ</Tag>}{u.locked && <Tag color="red" className="ml-2">вход заблокирован</Tag>}</span>
-                <span className="text-sm text-ink-3">{u.login}, {u.age} лет, {u.city}, {u.university}</span>
+                <span className="text-sm text-ink-3">
+                  {[u.login, u.age != null && `${u.age} лет`, u.city, u.university].filter(Boolean).join(', ')}
+                  {(u.age == null || !u.university) && <Tag className="ml-2">профиль не заполнен</Tag>}
+                </span>
               </span>
             ),
           },
@@ -388,8 +424,8 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
             title: 'Контакты',
             render: (_, u) => (
               <span className="flex flex-col text-sm">
-                <a className="underline underline-offset-3" href={`https://t.me/${u.telegram}`} target="_blank" rel="noopener noreferrer">@{u.telegram}</a>
-                <a className="underline underline-offset-3" href={`https://wa.me/${u.whatsapp}`} target="_blank" rel="noopener noreferrer">{formatPhone(u.whatsapp)}</a>
+                {u.telegram && <a className="underline underline-offset-3" href={`https://t.me/${u.telegram}`} target="_blank" rel="noopener noreferrer">@{u.telegram}</a>}
+                {u.whatsapp && <a className="underline underline-offset-3" href={`https://wa.me/${u.whatsapp}`} target="_blank" rel="noopener noreferrer">{formatPhone(u.whatsapp)}</a>}
               </span>
             ),
           },
@@ -400,6 +436,12 @@ function UsersTable({ users, onChange }: { users: AdminUser[]; onChange: () => v
             width: 190,
             sorter: (a, b) => a.balance - b.balance,
             render: (_, u) => <BalanceCell user={u} onChange={onChange} />,
+          },
+          {
+            title: 'Premium',
+            width: 160,
+            sorter: (a, b) => (a.premiumUntil ?? '').localeCompare(b.premiumUntil ?? ''),
+            render: (_, u) => <PremiumCell user={u} onChange={onChange} />,
           },
           { title: 'Регистрация', dataIndex: 'createdAt', width: 150, render: (v: string) => fmt(v), sorter: (a, b) => a.createdAt.localeCompare(b.createdAt), defaultSortOrder: 'descend' },
           {

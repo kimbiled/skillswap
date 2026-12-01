@@ -10,9 +10,17 @@ export const mustBeChecked = (msg: string) => ({
   validator: (_: unknown, v: unknown) => (v ? Promise.resolve() : Promise.reject(new Error(msg))),
 })
 
+/** Telegram and WhatsApp are each optional, but one of them is needed. */
+const oneContact = ({ getFieldValue }: { getFieldValue: (name: string) => unknown }) => ({
+  validator: () =>
+    String(getFieldValue('telegram') ?? '').trim() || String(getFieldValue('whatsapp') ?? '').trim()
+      ? Promise.resolve()
+      : Promise.reject(new Error('Укажите Telegram или WhatsApp.')),
+})
+
 /**
- * The ad fields shared by registration and "Мой профиль": name, age, city, school, contacts,
- * skills and a short note. Validation mirrors the server's (api/_lib/validate.ts).
+ * The profile fields on "Мой профиль" (step 2 after the short registration): name, age, city, school,
+ * contacts, skills and a short note. Validation mirrors the server's (api/_lib/validate.ts).
  */
 export default function ProfileFields<T>({ form, first = false }: { form: FormInstance<T>; first?: boolean }) {
   const age = Form.useWatch('age' as never, form) as number | undefined
@@ -20,7 +28,7 @@ export default function ProfileFields<T>({ form, first = false }: { form: FormIn
   return (
     <>
       {/* `first`: nothing above in the form, so no divider before the heading */}
-      <p className={`mb-4 text-sm font-semibold text-ink-3 ${first ? '' : 'mt-2 border-t border-rule pt-6'}`}>Объявление</p>
+      <p className={`mb-4 text-sm font-semibold text-ink-3 ${first ? '' : 'mt-2 border-t border-rule pt-6'}`}>О себе</p>
       <div className="grid gap-x-6 sm:grid-cols-2">
         <Form.Item label="Фамилия" name="lastName" rules={[{ required: true, whitespace: true, message: 'Укажите фамилию.' }]}>
           <Input variant="underlined" size="large" autoComplete="family-name" className={fieldClass} />
@@ -51,23 +59,22 @@ export default function ProfileFields<T>({ form, first = false }: { form: FormIn
       </div>
 
       <p className="mt-2 mb-1 border-t border-rule pt-6 text-sm font-semibold text-ink-3">Контакты</p>
-      <p className="mb-4 text-sm text-ink-3">Их увидят только те, кто войдёт в аккаунт и откроет ваше объявление.</p>
+      <p className="mb-4 text-sm text-ink-3">Достаточно одного. Их увидят только те, кто войдёт в аккаунт и откроет ваше объявление.</p>
       <div className="grid gap-x-6 sm:grid-cols-2">
         <Form.Item
           label="Telegram"
           name="telegram"
-          rules={[
-            { required: true, whitespace: true, message: 'Укажите ник в Telegram.' },
-            { pattern: TELEGRAM_RE, message: 'Латиница, цифры и _, от 5 символов.' },
-          ]}
+          dependencies={['whatsapp']}
+          rules={[oneContact, { pattern: TELEGRAM_RE, message: 'Латиница, цифры и _, от 5 символов.' }]}
         >
           <Input variant="underlined" size="large" placeholder="@username" autoCapitalize="none" className={fieldClass} />
         </Form.Item>
         <Form.Item
           label="WhatsApp"
           name="whatsapp"
+          dependencies={['telegram']}
           rules={[
-            { required: true, whitespace: true, message: 'Укажите номер WhatsApp.' },
+            oneContact,
             { validator: (_, v: string) => (!v || isPhone(v) ? Promise.resolve() : Promise.reject(new Error('Например, +7 701 123 45 67.'))) },
           ]}
         >
@@ -75,10 +82,11 @@ export default function ProfileFields<T>({ form, first = false }: { form: FormIn
         </Form.Item>
       </div>
 
-      <Form.Item label="Научу" name="teach" rules={[{ required: true, type: 'array', min: 1, message: 'Добавьте хотя бы один навык.' }]}>
+      <p className="mt-2 mb-4 border-t border-rule pt-6 text-sm font-semibold text-ink-3">Навыки</p>
+      <Form.Item label="Хочу научиться" name="learn" extra="По этим навыкам подберём наставников на доске.">
         <Select mode="tags" size="large" options={options} placeholder="Выберите или впишите свой" tokenSeparators={[',']} maxCount={5} />
       </Form.Item>
-      <Form.Item label="Хочу научиться" name="learn" rules={[{ required: true, type: 'array', min: 1, message: 'Добавьте хотя бы один навык.' }]}>
+      <Form.Item label="Научу" name="teach" extra="Можно оставить пустым и сначала просто учиться. Чтобы повесить объявление, нужен хотя бы один навык.">
         <Select mode="tags" size="large" options={options} placeholder="Выберите или впишите свой" tokenSeparators={[',']} maxCount={5} />
       </Form.Item>
       <Form.Item label="Пара слов о себе" name="about">

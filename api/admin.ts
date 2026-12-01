@@ -1,13 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { iso } from './_lib/db.js'
 import { HttpError, adminLogins, hashPassword, json, logEvent, readJson, requireAdmin, route } from './_lib/http.js'
-import { ACTIVE, LESSON_PRICE, MAX_BALANCE } from '../shared/rules.js'
+import { ACTIVE, LESSON_PRICE, MAX_BALANCE, PREMIUM_MAX_DAYS, isPremiumActive } from '../shared/rules.js'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const person = (prefix: string, r: Record<string, any>) => ({
   id: r[`${prefix}_id`],
   login: r[`${prefix}_login`],
-  name: r[`${prefix}_first`] ? `${r[`${prefix}_first`]} ${r[`${prefix}_last`]}` : undefined,
+  name: r[`${prefix}_first`] ? [r[`${prefix}_first`], r[`${prefix}_last`]].filter(Boolean).join(' ') : undefined,
   telegram: r[`${prefix}_tg`],
   whatsapp: r[`${prefix}_wa`],
 })
@@ -52,7 +52,7 @@ export const GET = route(async (req, q) => {
   )
 
   const users = await q(
-    `SELECT u.id, u.login, u.first_name, u.last_name, u.age, u.city, u.university, u.telegram, u.whatsapp, u.created_at, u.locked_until, u.granted,
+    `SELECT u.id, u.login, u.first_name, u.last_name, u.age, u.city, u.university, u.telegram, u.whatsapp, u.created_at, u.locked_until, u.granted, u.premium_until,
             count(e.id) FILTER (WHERE e.status = 'done' AND e.teacher_id = u.id) AS taught,
             count(e.id) FILTER (WHERE e.status = 'done' AND e.learner_id = u.id) AS learned,
             count(e.id) FILTER (WHERE e.learner_id = u.id AND e.status = ANY($1)) AS reserved
@@ -93,12 +93,13 @@ export const GET = route(async (req, q) => {
         id: u.id,
         login: u.login,
         admin: admins.includes(u.login),
-        name: `${u.first_name} ${u.last_name}`,
-        age: u.age,
+        name: [u.first_name, u.last_name].filter(Boolean).join(' '),
+        age: u.age ?? undefined,
         city: u.city,
-        university: u.university,
-        telegram: u.telegram,
-        whatsapp: u.whatsapp,
+        university: u.university ?? undefined,
+        telegram: u.telegram ?? undefined,
+        whatsapp: u.whatsapp ?? undefined,
+        premiumUntil: isPremiumActive(u.premium_until) ? iso(u.premium_until) : undefined,
         createdAt: iso(u.created_at),
         locked: Boolean(u.locked_until && new Date(u.locked_until) > new Date()),
         taught,
@@ -110,7 +111,7 @@ export const GET = route(async (req, q) => {
   })
 })
 
-type Body = { action?: unknown; id?: unknown; ids?: unknown; decision?: unknown; note?: unknown; balance?: unknown }
+type Body = { action?: unknown; id?: unknown; ids?: unknown; decision?: unknown; note?: unknown; balance?: unknown; days?: unknown }
 
 export const POST = route(async (req, q) => {
   const adminId = await requireAdmin(q, req)
@@ -195,6 +196,26 @@ export const POST = route(async (req, q) => {
       const oldBalance = Number(user.old_balance)
       await logEvent(q, { type: 'admin_set_balance', actorId: adminId, targetId: b.id, details: { balanceFrom: oldBalance, balanceTo: balance, note } })
       return json({ ok: true, balance })
+    }
+    /**
+     * Premium is paid by hand through WhatsApp; after the payment the admin adds days here.
+     * An active subscription is extended; days: 0 switches Premium off right away.
+     */
+    case 'premium': {
+      const days = b.days
+      if (typeof days !== 'number' || !Number.isInteger(days) || days < 0 || days > PREMIUM_MAX_DAYS) {
+        throw new HttpError(400, `Дней Premium: целое число от 0 до ${PREMIUM_MAX_DAYS}`)
+      }
+      const [user] = await q(
+        days === 0
+          ? `UPDATE users SET premium_until = NULL WHERE id = $1 RETURNING premium_until`
+          : `UPDATE users SET premium_until = GREATEST(COALESCE(premium_until, now()), now()) + make_interval(days => $2)
+             WHERE id = $1 RETURNING premium_until`,
+        days === 0 ? [b.id] : [b.id, days],
+      )
+      if (!user) throw new HttpError(404, 'Пользователь не найден')
+      await logEvent(q, { type: 'admin_premium', actorId: adminId, targetId: b.id, details: { days, until: iso(user.premium_until), note } })
+      return json({ ok: true, premiumUntil: iso(user.premium_until) })
     }
     default:
       throw new HttpError(400, 'Неизвестное действие')

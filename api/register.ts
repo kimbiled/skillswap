@@ -1,7 +1,12 @@
 import { HttpError, clientIp, createSession, hashPassword, json, logEvent, readJson, route } from './_lib/http.js'
-import { parseProfile, text } from './_lib/validate.js'
+import { parseAccount, text } from './_lib/validate.js'
 import { LOGIN_RE, PASSWORD_MIN } from '../shared/rules.js'
 
+/**
+ * Step 1 of 2: just the account — login, password, first name, city and one contact.
+ * Surname, age and school are asked in the profile before the first request, and the ad
+ * stays off the board until the user fills in what they teach and publishes it themselves.
+ */
 export const POST = route(async (req, q) => {
   const b = await readJson<Record<string, unknown>>(req)
 
@@ -11,17 +16,17 @@ export const POST = route(async (req, q) => {
     throw new HttpError(400, `Пароль — от ${PASSWORD_MIN} символов.`)
   }
   if (b.privacyConsent !== true) throw new HttpError(400, 'Нужно согласие на обработку персональных данных.')
-  const p = parseProfile(b)
+  const a = parseAccount(b)
 
   const rows = await q(
-    `INSERT INTO users (login, password_hash, first_name, last_name, age, university, telegram, whatsapp, teach, learn, about, city)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+    `INSERT INTO users (login, password_hash, first_name, city, telegram, whatsapp, teach, learn, ad_hidden)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, true)
      ON CONFLICT DO NOTHING
      RETURNING id`,
-    [login, await hashPassword(b.password), p.firstName, p.lastName, p.age, p.university, p.telegram, p.whatsapp, p.teach, p.learn, p.about, p.city],
+    [login, await hashPassword(b.password), a.firstName, a.city, a.telegram, a.whatsapp, a.teach, a.learn],
   )
   if (!rows[0]) {
-    const [taken] = await q(`SELECT login = $1 AS login_taken FROM users WHERE login = $1 OR telegram = $2 LIMIT 1`, [login, p.telegram])
+    const [taken] = await q(`SELECT login = $1 AS login_taken FROM users WHERE login = $1 OR telegram = $2 LIMIT 1`, [login, a.telegram])
     throw new HttpError(409, taken?.login_taken ? 'Этот логин уже занят.' : 'Этот Telegram уже зарегистрирован. Войдите в свой аккаунт.')
   }
 
